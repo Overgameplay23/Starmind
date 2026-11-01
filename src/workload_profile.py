@@ -50,9 +50,18 @@ DEFAULT_MIX: list[float] = [0.50, 0.35, 0.15]
 HEAVY_MIX: list[float] = [0.30, 0.30, 0.40]
 
 
-# Phase 2: fill these in from measure/results.csv, then pass
-# profiles=MEASURED_PROFILES to make_job_stream().
-MEASURED_PROFILES: list[JobProfile] = []
+# Phase 2, measured: SmolLM2-135M (Q4_K_M) through Ollama on an RTX 5070 Ti Laptop
+# GPU, on battery (GPU capped at 40 W), read from the GPU's hardware energy counter.
+# Five 12 s runs per class, spread under 1 %. Raw rows: measure/results_gpu.csv.
+# Power is the GPU's total draw while the job runs, so idle is already inside it.
+# Runtime, priority, deadline and value are mission choices, kept from above.
+MEASURED_PROFILES: list[JobProfile] = [
+    JobProfile("telemetry_triage", power_w=29.1, runtime_min=2, priority=1, deadline_min=15, value=10.0),
+    JobProfile("user_inference", power_w=30.6, runtime_min=6, priority=2, deadline_min=60, value=3.0),
+    JobProfile("batch_summary", power_w=31.0, runtime_min=25, priority=3, deadline_min=300, value=1.0),
+]
+MEASURED_IDLE_W = 14.9  # model loaded, nothing running
+MEASURED_TOKENS_PER_S = 280.0  # sustained, all three classes
 
 
 def mean_energy_per_job_wh(profiles: list[JobProfile], mix: list[float]) -> float:

@@ -137,7 +137,7 @@ def main():
         sections.append(EXPERIMENTS[name](args.seeds))
         print(sections[-1])
     out = RESULTS / ("experiments.md" if not args.only else f"{args.only}.md")
-    out.write_text(f"# Experiment results ({args.seeds} seeds each, {RATE} jobs/min)\n\n" + "\n".join(sections))
+    out.write_text(f"# Experiment results ({args.seeds} seeds each, {RATE} jobs/min)\n\n" + "\n".join(sections), encoding="utf-8")
     print(f"wrote {out}")
 
 

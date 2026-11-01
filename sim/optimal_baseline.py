@@ -129,7 +129,7 @@ def main():
     print("\n" + text)
     out = Path(__file__).resolve().parent.parent / "results" / "optimal_baseline.md"
     out.parent.mkdir(exist_ok=True)
-    out.write_text(text)
+    out.write_text(text, encoding="utf-8")
     print(f"wrote {out}")
 
 

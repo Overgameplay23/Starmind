@@ -4,3 +4,7 @@ __pycache__/
 .venv/
 venv/
 .DS_Store
+
+# FlatSat: keep campaign recordings, not every flight
+results/flatsat/2*.jsonl
+results/flatsat/*.html

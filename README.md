@@ -1,24 +1,63 @@
-# Orbital Power Scheduler
+# Starmind: a bench-scale orbital compute node
 
-A bench-scale model of the problem behind orbital AI compute: running machine-learning
-jobs on a satellite's power budget. The Sun pays the bills for 56 minutes of every
-92-minute orbit, the Earth's shadow takes 36 minutes of that away, the battery is small,
-and the AI jobs arrive whenever they want. The scheduler decides when each job runs so
-that important work finishes and the battery never dies.
+A desk-sized version of the problem behind orbital AI compute. A real Nvidia GPU runs a real LLM
+while a simulated orbit decides when it may work: the Sun pays the bills for part of every
+orbit, the Earth's shadow takes the rest, the battery is small, the radiator is smaller, and
+radiation flips bits in the weights. It's what a spacecraft team calls a **FlatSat**: real
+electronics on a bench, with space simulated around them.
 
-Started October 2026 by Donovan Edwards, Virginia Tech Electrical Engineering.
+Started October 2026 by Donovan Edwards, Virginia Tech Electrical Engineering. Independent student
+project, not affiliated with SpaceX or Nvidia. [How this maps to the real programs](docs/STARMIND_MAPPING.md).
 
-![Battery state of charge over one day](results/battery_one_day.png)
+![Mission control replaying a real flight](results/mission_control.jpg)
+
+## What it found
+
+| Question | Answer | Evidence |
+|---|---|---|
+| Does the simulator match real hardware? | On energy, yes: 0.7 % battery gap, 24.2 W real vs. 24.5 W predicted. On job timing, no: 22 jobs vs. 26, because the GPU ran 21 % below its calibrated token rate | One 60x flight, [below](#the-flatsat) |
+| What does a token cost? | 0.11 J at about 30 W, with under 1 % spread | `measure/results_gpu.csv` |
+| Is a compute node ever really idle? | No. It idles at half its active power, so the model's old 0 W assumption was wrong | same |
+| What limits sustained compute? | The radiator. Delivered compute tracks the heat-balance limit, and past it only more area helps | `results/thermal_ceiling.png` |
+| Should a hot satellite refuse jobs? | No. Heat recovers in minutes, so pausing beats refusing: 128 missed jobs vs. 165 | `results/thermal.md` |
+| Why one chip at a time? | Thermal mass buys bursts, not sustained power: 64 minutes for one GPU on this radiator, 6 for four | `results/thermal.md` |
+| Which bit kills a neural net? | One bit position, the top exponent bit. It causes almost all the loss from a single flip | `results/radiation_bits.png` |
+| Does radiation hurt training more than inference? | In this small network, yes: 11 % vs. 59 % accuracy at the same dose. A cheap range check holds training near 98 % | `results/radiation.md` |
+| How fragile is a real LLM? | About 270 flipped bits out of 830 million took it from 75 % to 22 % of facts correct; about 840 took it to 0 % | `results/radiation_llm.md` |
+| Where is the weakness? | The scale factors. 50 flips there gave 0 % correct, while 62,900 flips in the integer codes still gave 58 % | same |
+| Why would Starmind fly sun-synchronous? | A dawn-dusk orbit at 550 km has no eclipse on 73 % of days, and 4.7 minutes of shadow per orbit on average instead of 30-36 | `results/orbit_year.md` |
 
 ## Quick start
 
 ```bash
 pip install -r requirements.txt
-python -m tools.budget            # 1. first-principles check: does the energy budget close?
-python -m sim.run_sim             # 2. one week, 4 policies, 20 random seeds
-python -m sim.experiments         # 3. all experiments (about 3 minutes)
-python -m sim.optimal_baseline    # 4. compare against the provably best schedule
-python -m pytest -q               # tests pinned to hand calculations
+python -m pytest -q                  # 77 tests pinned to hand calculations
+python -m tools.budget               # does the energy budget close?
+```
+
+**Fly it.** Needs an Nvidia GPU and [Ollama](https://ollama.com) with a small model, and the laptop plugged in.
+
+```bash
+ollama pull hf.co/mradermacher/SmolLM2-135M-Instruct-GGUF:Q4_K_M
+python -m flatsat.calibrate          # measure joules per token
+python -m flatsat.run                # fly, with mission control at http://localhost:8765
+python -m flatsat.campaign           # every policy on the same jobs, about 24 minutes
+python -m flatsat.run --payload cpu --meter none   # no GPU or Ollama needed
+```
+
+**Or just watch one.** Open [`results/flatsat_replay.html`](results/flatsat_replay.html): a recorded real flight in a single file.
+
+**Rerun the science.** None of this needs a GPU except the LLM experiment.
+
+```bash
+python -m sim.run_sim                # Phase 1 scoreboard
+python -m sim.experiments            # Phase 1 experiments, about 3 minutes
+python -m sim.optimal_baseline       # against the provably best schedule
+python -m sim.thermal_experiments    # radiators
+python -m sim.orbit_year             # a year of beta angle
+python -m tools.scale                # bench to Starmind
+python -m radiation.experiments      # bit flips in a small real network
+python -m radiation.llm_bitflip      # bit flips in the real LLM (GPU, private Ollama server)
 ```
 
 Run everything from the repo root.
@@ -29,13 +68,20 @@ Each file depends on the one before it.
 
 | File | What it is | Read it for |
 |---|---|---|
-| `src/orbit_power.py` | the physics | orbit period from Kepler's law, eclipse length from beta angle, panel output, a battery with losses and a charge limit, the per-orbit energy budget |
-| `src/workload_profile.py` | the jobs | power, runtime, priority, deadline, value; energy = power × time |
-| `src/scheduler.py` | the decisions | job arrivals, the minute-by-minute simulator, four policies, battery wear |
-| `sim/run_sim.py` | the scoreboard | multi-seed comparison, the one-day plot |
-| `sim/experiments.py` | the lessons | the six experiments below |
-| `sim/optimal_baseline.py` | the reference | a mixed-integer program that finds the best possible schedule |
-| `measure/` | Phase 2 | `sensor_check.py` (is the INA alive?), `bench_infer.py` (a repeatable job), `measure_energy.py` (joules per inference). Setup guide: `docs/HARDWARE_SETUP.md` |
+| `src/orbit_power.py` | the physics | orbit period, eclipse length, panel output, a battery with losses, the per-orbit energy budget |
+| `src/thermal.py` | the heat | radiating to space, one thermal mass, the sustainable duty limit |
+| `src/workload_profile.py` | the jobs | power, runtime, priority, deadline, value. Synthetic and measured |
+| `src/scheduler.py` | the decisions | job arrivals, the `Spacecraft` step loop, the policies, battery wear |
+| `src/missions.py` | the spacecraft | Starmind Mini, sized around the real GPU |
+| `src/orbit_year.py` | the seasons | J2 node drift, sun-synchronous orbits, beta over a year |
+| `flatsat/flight.py` | the flight loop | real hardware inside the same `Spacecraft` the simulator uses |
+| `flatsat/payload.py`, `meters.py` | the hardware | real LLM work in pausable quanta; the GPU energy counter; the INA226 path |
+| `flatsat/server.py`, `dashboard.html`, `export.py` | mission control | live telemetry and self-contained replays |
+| `flatsat/campaign.py` | the check | every policy on hardware, compared tick by tick with the simulator |
+| `radiation/bitflip.py`, `tinynet.py` | the microscope | flipping stored bits; a hand-written network to flip them in |
+| `radiation/experiments.py`, `llm_bitflip.py` | the lab | number formats, bit positions, training, mitigation, a real GGUF file |
+| `sim/` | the experiments | everything that produces `results/` |
+| `measure/` | the Pi path | INA226 driver and energy measurement. Setup: `docs/HARDWARE_SETUP.md` |
 
 ## The model in plain English
 
@@ -51,11 +97,16 @@ because the Sun hits it at an angle most of the time.
 5 % (90 % round trip), charging is capped at 6 W, and sunlight that arrives when the battery is
 full is dumped.
 
-**Protection.** Like a real power system, the simulator pauses compute (load shedding) if running
-it would push the battery below its floor. Policies can't turn this off, so "never breaks the
-floor" is not a policy's achievement; *not needing* to be paused is.
+**Heat out.** There's no air in orbit, so heat leaves only by radiation: $Q = \epsilon\sigma A T^4$.
+Every watt of compute becomes a watt of heat. The radiator is one thermal mass with a time constant of about
+35 minutes, and the chip sits a fixed number of degrees above it.
 
-**The four policies.**
+**Protection.** Like a real power system, the simulator pauses compute (load shedding) if running
+it would push the battery below its floor, and throttles it if the chip is over its limit. Policies
+can't turn this off, so "never breaks the floor" is not a policy's achievement; *not needing* to be
+paused is.
+
+**The policies.**
 
 | Policy | Rule |
 |---|---|
@@ -63,11 +114,113 @@ floor" is not a policy's achievement; *not needing* to be paused is.
 | sunlight_only | Compute only while the array produces |
 | threshold_55 | Priority-1 jobs anytime; others in sunlight, or in eclipse if charge ≥ 55 % |
 | predictive | Project the battery one orbit ahead; start a job only if the projection never drops below floor + margin |
+| predictive + refusal | Also refuse any job that would ever cross a chip temperature margin |
+| predictive + tiers | Each priority has its own temperature ceiling. A job pauses at its ceiling and keeps its progress |
 
 All policies share the same job streams, preemption rule (a more important job pauses a less
 important one), and deadline handling (a job that can no longer finish in time is dropped).
 
-## Results so far (synthetic workload, 20 seeds)
+## The FlatSat
+
+`Spacecraft` in `src/scheduler.py` is one step loop. `simulate()` runs it as fast as the CPU allows.
+`flatsat/flight.py` runs the same class from a real clock: the GPU does real work for each tick, and
+the energy counter's real joules go into the simulated battery and radiator. With a perfect payload
+the two give identical results, which a test enforces. A slow GPU delays jobs and a hungry one drains
+the battery, so hardware behavior reaches the scheduler with no special cases.
+
+**Starmind Mini** is about 1:5000 of a reported AI1: 550 km, beta 0 (the worst case), 56 W array,
+100 Wh battery, 0.07 m² radiator, 10 W bus, and the real GPU. The job mix asks for 75 % duty. The array
+closes at about 60 %, the radiator at about 71 %, so both limits are in play.
+
+**One real flight against the simulator's prediction** (two orbits at 60x, 32 jobs, predictive + tiers,
+GPU capped at 40 W on battery; 32,841 real tokens, 0.14 J per token including idle time):
+
+| | real GPU | simulator |
+|---|---|---|
+| Final battery | 58.7 % | 57.9 % |
+| Battery gap, RMS over the flight | 0.7 % | |
+| Mean payload power | 24.2 W | 24.5 W |
+| Peak chip temperature | 83.0 °C | 82.7 °C |
+| Priority-1 jobs missed | 0 | 0 |
+| Jobs done / missed | 22 / 2 | 26 / 0 |
+
+The energy and heat predictions held. Throughput didn't: in flight the GPU delivered about 221
+tokens per second against 280 in calibration, so jobs took longer than planned. One flight is one sample.
+
+**Time compression has a hardware limit.** After work stops, a GPU holds a high power state for a few
+real seconds, and that doesn't speed up with the clock. At 60x idle ticks read 17.7 W, near the settled
+14.9 W. At 120x they read 22-32 W, as much as a running job. That heat overloaded the simulated radiator
+and stalled the jobs, so `results/flatsat_campaign.md` is kept as evidence of the limit and is **not**
+a valid policy comparison. The full campaign at 60x still needs to be flown on the charger.
+
+**Pausing is forced by the hardware too.** Cancelling a generation mid-stream can leave Ollama 0.40.13
+hanging on every later request. So the payload works in quanta of 24 tokens, about 0.1 s, and only pauses
+between them. A preempted job keeps its text and resumes, as the simulator assumes.
+
+## Results
+
+### Phase 2: measured on a real GPU
+
+RTX 5070 Ti Laptop GPU, SmolLM2-135M Q4_K_M, on battery (GPU capped at 40 W), from the GPU's hardware
+energy counter. Five 12-second runs per class.
+
+| Job class | Power | Tokens/s | Energy per token |
+|---|---|---|---|
+| telemetry_triage | 29.06 ± 0.15 W | 273 ± 4 | 0.106 ± 0.001 J |
+| user_inference | 30.57 ± 0.20 W | 276 ± 3 | 0.111 ± 0.001 J |
+| batch_summary | 31.00 ± 0.32 W | 289 ± 4 | 0.107 ± 0.001 J |
+
+Idle was 14.9 W with the model loaded and 13.7 W unloaded, measured shortly after activity. A cold load
+costs 52.8 J, so unloading the model only pays off for gaps longer than about 44 seconds.
+
+### Heat (20 seeds, one week, measured profiles, 0.11 jobs/min)
+
+| policy | jobs done | missed | priority-1 missed | value done | hardware throttle (min) | peak chip | min charge |
+|---|---|---|---|---|---|---|---|
+| greedy | 981 | 125.8 | 38.9 | 93.0 % | 2258 | 85.5 °C | 25 % |
+| sunlight_only | 846 | 259.9 | 133.3 | 78.5 % | 1716 | 85.5 °C | 75 % |
+| threshold_55 | 1017 | 90.2 | 0 | 98.6 % | 2351 | 85.5 °C | 37 % |
+| predictive | 1021 | 86.2 | 0 | 98.7 % | 2339 | 85.5 °C | 33 % |
+| predictive + refusal | 941 | 164.9 | 0 | 97.4 % | 0 | 81.6 °C | 72 % |
+| predictive + tiers | 978 | 128.0 | 0 | 98.0 % | 0 | 83.8 °C | 71 % |
+
+My first heat-aware policy, refusal, made things worse, and it stays in the table because it's the
+useful lesson. **Heat isn't like the battery.** An energy shortfall lasts through the whole eclipse, so
+refusing early pays. A hot chip recovers in a minute or two, so refusing a 25-minute job throws away work
+that a short pause would have saved. Tiers trade about 4 % of jobs for no hardware throttling and a
+battery that stays near full. That only pays if running at the limit has a cost, which this model doesn't include.
+
+![Compute delivered against radiator area](results/thermal_ceiling.png)
+
+### Radiation
+
+A flip in one float32 weight is usually harmless and occasionally fatal: bit 30 turns a weight of 0.1 into
+about 3 × 10³⁷. Small integers have no exponent to corrupt, so int8 with protected scales held 97.7 % at a
+dose that left float32 at 13.3 %. That result didn't survive contact with a real file: my first version kept
+the scales out of harm's way, and the real LLM died about 100 times sooner. Real GGUF blocks store a small
+float scale beside every 32 weights, and those are the weak point.
+
+| Facts correct out of 12 (clean: 75 %) | flips in the file | |
+|---|---|---|
+| All weights, dose 1e-7 | 86 | 69 % |
+| All weights, dose 3e-7 | 267 | 22 %, "colours Fifty Fifty Fifty Fifty..." |
+| All weights, dose 1e-6 | 836 | 0 % |
+| Scale factors only, dose 1e-6 | 50 | 0 % |
+| Integer codes only, dose 1e-4 | 62,900 | 58 % |
+
+The scales are 6.75 MB of a 104 MB file. If that holds up, protecting that small slice would buy far
+more than protecting everything evenly. Three corruptions per dose, so treat single cells as rough.
+
+| Protecting the small network as damage builds | accuracy at the end | lowest along the way | cost |
+|---|---|---|---|
+| none | 54.3 % | 54.3 % | none |
+| range check | 98.0 % | 97.9 % | a comparison per weight read |
+| scrub every 10 steps | 98.1 % | 79.8 % | one model reload per period |
+| triple copies with a vote | 98.1 % | 98.1 % | 3× the memory |
+
+![Inference and training under the same dose](results/radiation_training.png)
+
+### Phase 1 results (synthetic workload, 20 seeds)
 
 **Baseline** (9 W tracking array, 0.08 jobs/min, budget margin about +0.65 Wh per orbit):
 
@@ -108,29 +261,33 @@ looks across the whole orbit.
 
 ## Honest limitations
 
-* **The workload is synthetic.** Every number in `SYNTHETIC_PROFILES` is a placeholder. Phase 2 replaces them.
+* **The orbit, battery and radiator are simulated.** The GPU sits in a laptop with fans. Its real die never
+  exceeded about 54 °C, and the "chip in orbit" number is the model's.
+* **The GPU meter sees the GPU only.** CPU, RAM and the rest of the laptop aren't counted. The INA226 path would see a whole board.
+* **All GPU numbers were measured on battery**, with the GPU capped at 40 W. Plugged in they will differ, so rerun `flatsat.calibrate`.
+* **Sim-vs-real rests on one flight**, and the full policy campaign at 60x hasn't been flown.
+* **The LLM is tiny.** SmolLM2 has 135 M parameters, which is far from a Rubin GPU's workload. Real inference, not the same scale.
+* **Radiation is simulated bit flips.** No beam was involved, and latch-ups and dose damage aren't modeled. Doses aren't converted
+  to days in orbit, because I couldn't find a reliable measured upset rate for commodity memory in low Earth orbit.
+* **The scale-factor test covers two block formats** (Q5_0 and Q8_0, 82 % of the file). Q4_K and Q6_K blocks weren't separated.
 * **The value weights (10 / 3 / 1) shape the scores.** Predictive wins partly by skipping low-value batch
   jobs to protect high-value ones. Change the weights and the ranking may change. Report missed jobs as well as value.
 * **Battery wear is notional.** The cycle-life curve in `scheduler.py` is a placeholder power law. Use
   your cell's datasheet before quoting battery years.
-* **The predictive policy knows the orbit but not future jobs.** That's realistic: orbits are predictable,
-  workloads are not.
-* **No thermal model.** In vacuum, compute heat has to be radiated away, which limits power just like the battery does.
-* **The compute board is assumed power-gated (0 W) when idle.** A real Raspberry Pi idles around 2–3 W,
-  which would come out of the bus budget. Phase 2 measures this.
+* **The thermal model is one node**, and nothing is charged for running hot or for keeping the chip warm in eclipse.
+  The spacecraft sizing is a design choice, not a flight design.
+* **Starmind's published figures are weak.** See [the sources](docs/STARMIND_MAPPING.md); `tools/scale.py` only shows they aren't obviously impossible.
+* **There is one satellite, and no ground link.**
 
 ## Roadmap
 
-1. **Phase 1, simulation:** done (this repo).
-2. **Phase 2, measurement (next):** Raspberry Pi + INA219/INA260 power monitor. Measure energy per
-   inference at full and throttled clock speed, then fill in `MEASURED_PROFILES`.
-   Step-by-step: [`docs/HARDWARE_SETUP.md`](docs/HARDWARE_SETUP.md).
-3. **Phase 3, hardware in the loop:** the Pi runs real jobs while a simulated orbit clock (60× speed)
-   and simulated battery decide when they may start. Film the eclipse backlog forming and draining.
-4. **Phase 4, the story:** plots, a results write-up, a two-minute demo video.
-
-Next simulation upgrades worth trying: let the scheduler pick clock speed per job (DVFS), add a
-thermal limit, and use the "wasted solar" metric to start batch work when the battery is full.
+1. **Phase 1, simulation:** done.
+2. **Phase 2, measurement:** done on the GPU. The Pi 400 + INA226 path is built and tested against a fake bus,
+   but not yet run on hardware: [`docs/HARDWARE_SETUP.md`](docs/HARDWARE_SETUP.md).
+3. **Phase 3, hardware in the loop:** done, one valid flight. Next: `python -m flatsat.campaign` at 60x on the charger.
+4. **Phase 4, the story:** dashboard and replay are done. Film a two-minute demo.
+5. **Next experiments:** two nodes sharing work over a link (the laptop and the Pi), load following the sunlight, a downlink budget,
+   protecting scale factors in a real GGUF, and a charge for time spent near the thermal limit.
 
 ## Check yourself
 
@@ -140,6 +297,10 @@ thermal limit, and use the "wasted solar" metric to start batch work when the ba
 4. Why does sunlight_only miss priority-1 jobs, even though it never stresses the battery?
 5. In the threshold sweep, why does changing the threshold barely matter?
 6. Predictive uses 0.5 Wh of margin. Defend that number using `results/threshold_sweep.png`.
+7. Why does refusing hot jobs lose to pausing them, when refusing low-energy jobs is what made predictive win?
+8. Why does flipping bit 30 do more damage than bit 23 of the same weight?
+9. Your flight ran 21 % below its calibrated token rate, yet the battery prediction held. Why don't those conflict?
+10. Quantizing to integers should protect a model. Why did the real LLM fail so much sooner than the small network?
 
 ## Phase 2 parts
 

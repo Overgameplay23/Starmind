@@ -79,7 +79,7 @@ def main():
     results = run_policies(cfg, default_policies(), seeds=args.seeds, rate=args.rate)
     table = markdown_table(results, f"One week, {args.seeds} seeds, {args.rate} jobs/min, {args.array:g} W array")
     print(table)
-    (RESULTS / "baseline.md").write_text(budget + "\n\n" + table)
+    (RESULTS / "baseline.md").write_text(budget + "\n\n" + table, encoding="utf-8")
     plot_one_day(cfg, args.rate, RESULTS / "battery_one_day.png")
     print(f"wrote {RESULTS / 'baseline.md'} and battery_one_day.png")
 

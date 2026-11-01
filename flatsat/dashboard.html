@@ -1,0 +1,376 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="claude:viewport-fit-sides" content="cover">
+<title>Starmind Mission Control</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow+Semi+Condensed:wght@500;600&family=IBM+Plex+Mono:wght@400;500&family=IBM+Plex+Sans:wght@400;500&display=swap">
+<style>
+/* Layout: a ground console. Orbit and scoreboard on the left, strip charts sharing one
+   mission clock on the right, the payload's real output running along the bottom. */
+:root {
+  color-scheme: dark;
+  --ground: #0e141b;
+  --panel: #151d26;
+  --rule: #2a3643;
+  --ink: #e7ecf1;
+  --ink-2: #a3b0bc;
+  --ink-3: #72808d;
+  --band: rgba(160, 180, 200, 0.10);
+  --earth: #1c3a5a;
+  --shadow: #070b10;
+  --sun: #f2c14e;
+  --series-battery: #3987e5;
+  --series-payload: #d95926;
+  --series-chip: #199e70;
+  --series-die: #c98500;
+  --good: #0ca30c;
+  --warn: #fab219;
+  --bad: #d03b3b;
+  --display: "Barlow Semi Condensed", "Arial Narrow", "Segoe UI", sans-serif;
+  --body: "IBM Plex Sans", "Segoe UI", system-ui, sans-serif;
+  --mono: "IBM Plex Mono", "Cascadia Mono", Consolas, monospace;
+}
+* { box-sizing: border-box; }
+body {
+  margin: 0; min-height: 100vh; background: var(--ground); color: var(--ink); font: 14px/1.45 var(--body);
+  padding-left: max(16px, env(safe-area-inset-left, 0px));
+  padding-right: max(16px, env(safe-area-inset-right, 0px));
+  padding-block: 14px;
+  display: flex; flex-direction: column; gap: 12px;
+}
+header { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 22px; }
+h1 { font: 600 22px/1.1 var(--display); letter-spacing: 0.02em; margin: 0; }
+.sub { color: var(--ink-2); font-size: 12.5px; }
+.clock { font: 500 22px/1 var(--mono); font-variant-numeric: tabular-nums; }
+.clock small { font: 500 11px var(--display); letter-spacing: 0.08em; color: var(--ink-3); text-transform: uppercase; margin-right: 6px; }
+.spacer { flex: 1; }
+.pill { display: inline-flex; align-items: center; gap: 7px; padding: 4px 11px; border-radius: 3px; font: 600 13px var(--display); letter-spacing: 0.08em; text-transform: uppercase; border: 1px solid var(--rule); white-space: nowrap; }
+.pill i { width: 9px; height: 9px; border-radius: 50%; background: currentColor; }
+.pill.sun { color: var(--sun); }
+.pill.dark { color: var(--ink-2); }
+.pill.dark i { background: transparent; border: 2px solid currentColor; }
+.console { display: grid; grid-template-columns: minmax(280px, 380px) minmax(0, 1fr); gap: 12px; flex: 1 0 auto; }
+.left, .right { display: flex; flex-direction: column; gap: 12px; min-width: 0; }
+.panel { background: var(--panel); border: 1px solid var(--rule); border-radius: 4px; padding: 10px 12px; min-width: 0; }
+.label { font: 600 11.5px var(--display); letter-spacing: 0.09em; text-transform: uppercase; color: var(--ink-3); }
+#orbit { display: block; width: 100%; aspect-ratio: 1 / 0.8; }
+.job { display: flex; align-items: baseline; justify-content: space-between; gap: 10px; margin-top: 6px; }
+.job b { font: 500 13.5px var(--mono); overflow-wrap: anywhere; }
+.state { font: 600 12px var(--display); letter-spacing: 0.08em; text-transform: uppercase; white-space: nowrap; }
+.state.run { color: var(--good); } .state.held { color: var(--warn); } .state.idle { color: var(--ink-3); }
+.board { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px 12px; }
+.stat b { display: block; font: 500 20px/1.15 var(--mono); font-variant-numeric: tabular-nums; }
+.stat.alert b { color: var(--bad); }
+.strips { flex: 1; display: grid; grid-auto-rows: minmax(92px, 1fr); gap: 8px; min-height: 0; }
+.strip { display: flex; flex-direction: column; gap: 2px; padding: 7px 12px 6px; min-height: 0; }
+.strip header { gap: 12px; flex-wrap: nowrap; justify-content: space-between; }
+.strip .read { font: 500 13px var(--mono); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.strip .keys { display: flex; gap: 12px; font-size: 11.5px; color: var(--ink-2); white-space: nowrap; overflow: hidden; }
+.keys span::before { content: ""; display: inline-block; width: 14px; height: 2px; margin-right: 5px; vertical-align: middle; background: var(--key); }
+.strip canvas { flex: 1 1 0; height: 0; width: 100%; min-height: 56px; display: block; cursor: crosshair; } /* height 0: a canvas's pixel size must never feed its layout size */
+.output { height: 136px; overflow-y: auto; white-space: pre-wrap; overflow-wrap: anywhere; font: 400 12.5px/1.5 var(--mono); color: var(--ink-2); margin-top: 5px; }
+.foot { display: flex; flex-wrap: wrap; gap: 6px 18px; color: var(--ink-3); font-size: 11.5px; }
+.replay { display: none; align-items: center; gap: 10px; }
+.replay.on { display: flex; flex-wrap: wrap; }
+.replay button, .replay select { font: 600 12px var(--display); letter-spacing: 0.06em; text-transform: uppercase; color: var(--ink); background: var(--panel); border: 1px solid var(--rule); border-radius: 3px; padding: 4px 10px; cursor: pointer; }
+.replay input { flex: 1; min-width: 120px; accent-color: var(--series-battery); }
+button:focus-visible, select:focus-visible, input:focus-visible { outline: 2px solid var(--series-battery); outline-offset: 2px; }
+@media (max-width: 860px) {
+  .console { grid-template-columns: minmax(0, 1fr); }
+  .strips { grid-auto-rows: 130px; }
+  .strip header { flex-wrap: wrap; }
+}
+</style>
+</head>
+<body>
+<header>
+  <div>
+    <h1 id="name">Starmind Mini</h1>
+    <div class="sub" id="what">Waiting for telemetry</div>
+  </div>
+  <div class="clock"><small>Mission</small><span id="clock">T+ 0.0 min</span></div>
+  <div class="clock"><small>Orbit</small><span id="orbitNo">0.00</span></div>
+  <div class="spacer"></div>
+  <div class="pill sun" id="light"><i></i><span id="lightText">Sunlight</span></div>
+</header>
+
+<div class="replay" id="replay">
+  <button id="play" type="button">Pause</button>
+  <input id="scrub" type="range" min="0" max="1" value="0" aria-label="Mission time">
+  <select id="rate" aria-label="Playback speed">
+    <option value="60">Real time</option>
+    <option value="240" selected>4x</option>
+    <option value="960">16x</option>
+  </select>
+</div>
+
+<div class="console">
+  <div class="left">
+    <div class="panel">
+      <div class="label">Orbit, seen from above the orbit plane, to scale</div>
+      <canvas id="orbit" role="img" aria-label="Earth, its shadow, and the spacecraft's position"></canvas>
+      <div class="job"><b id="jobName">No job</b><span class="state idle" id="jobState">Idle</span></div>
+    </div>
+    <div class="panel board" id="board"></div>
+  </div>
+  <div class="right">
+    <div class="strips">
+      <section class="panel strip"><header><span class="label">Battery, simulated</span><span class="read" id="r-battery"></span></header><canvas id="c-battery"></canvas></section>
+      <section class="panel strip"><header><span class="label">Payload power, measured</span><span class="read" id="r-payload"></span></header><canvas id="c-payload"></canvas></section>
+      <section class="panel strip">
+        <header><span class="label">Temperature</span><span class="keys"><span style="--key:var(--series-chip)">Chip in orbit, simulated</span><span style="--key:var(--series-die)">Real GPU die</span></span><span class="read" id="r-chip"></span></header>
+        <canvas id="c-chip"></canvas>
+      </section>
+      <section class="panel strip"><header><span class="label">Job queue</span><span class="read" id="r-queue"></span></header><canvas id="c-queue"></canvas></section>
+    </div>
+  </div>
+</div>
+
+<div class="panel">
+  <div class="label">Payload output, live from the GPU</div>
+  <div class="output" id="output" aria-live="off"></div>
+</div>
+<div class="foot" id="foot"></div>
+
+<script>
+const REPLAY = /*REPLAY_DATA*/null/*END*/;
+
+const css = name => getComputedStyle(document.documentElement).getPropertyValue(name).trim();
+const $ = id => document.getElementById(id);
+const fix = (v, d = 1) => (v === null || v === undefined || Number.isNaN(v)) ? "–" : Number(v).toFixed(d);
+
+let meta = null, ticks = [], text = "", finished = false, hover = null;
+
+const STRIPS = [
+  { id: "battery", min: 0, max: 100, unit: "%", ticks: [0, 50, 100],
+    series: [{ color: "--series-battery", get: t => t.soc * 100 }],
+    guide: () => ({ y: meta.floor_soc * 100, label: "floor" }),
+    read: t => `${fix(t.soc * 100, 1)} %` },
+  { id: "payload", min: 0, max: 45, unit: "W", ticks: [0, 20, 40],
+    series: [{ color: "--series-payload", get: t => t.payload_w, step: true }],
+    read: t => `${fix(t.payload_w, 1)} W` },
+  { id: "chip", min: 20, max: 100, unit: "°C", ticks: [20, 60, 100],
+    series: [{ color: "--series-chip", get: t => t.chip_c }, { color: "--series-die", get: t => t.real_temp_c }],
+    guide: () => meta.chip_limit_c ? ({ y: meta.chip_limit_c, label: "limit" }) : null,
+    read: t => `orbit ${fix(t.chip_c, 1)} · die ${fix(t.real_temp_c, 0)} °C` },
+  { id: "queue", min: 0, max: 12, unit: "", ticks: [0, 6, 12],
+    series: [{ color: "--ink-2", get: t => t.queue, step: true }],
+    read: t => `${t.queue} waiting or running` },
+];
+
+function sizeCanvas(c) {
+  const dpr = window.devicePixelRatio || 1, box = c.getBoundingClientRect();
+  const w = Math.max(10, Math.round(box.width * dpr)), h = Math.max(10, Math.round(box.height * dpr));
+  if (c.width !== w || c.height !== h) { c.width = w; c.height = h; }
+  const g = c.getContext("2d");
+  g.setTransform(dpr, 0, 0, dpr, 0, 0);
+  return { g, w: box.width, h: box.height };
+}
+
+const inEclipse = t => {
+  const theta = ((t / meta.period_min) * 360) % 360, half = meta.eclipse_min / meta.period_min * 180;
+  return Math.abs(theta - 180) <= half;
+};
+
+function drawStrip(s) {
+  const c = $("c-" + s.id), { g, w, h } = sizeCanvas(c);
+  g.clearRect(0, 0, w, h);
+  if (!meta) return;
+  const pad = { l: 30, r: 6, t: 4, b: 4 }, span = meta.duration_min;
+  const X = t => pad.l + (t / span) * (w - pad.l - pad.r);
+  const Y = v => pad.t + (1 - (v - s.min) / (s.max - s.min)) * (h - pad.t - pad.b);
+
+  g.fillStyle = css("--band");
+  for (let t = 0, start = null; t <= span; t += 0.5) {
+    const dark = inEclipse(t);
+    if (dark && start === null) start = t;
+    if ((!dark || t + 0.5 > span) && start !== null) { g.fillRect(X(start), pad.t, X(t) - X(start), h - pad.t - pad.b); start = null; }
+  }
+
+  g.font = `10.5px ${css("--mono")}`; g.fillStyle = css("--ink-3"); g.textBaseline = "middle"; g.textAlign = "right";
+  g.strokeStyle = css("--rule"); g.lineWidth = 1;
+  for (const v of s.ticks) {
+    g.beginPath(); g.moveTo(pad.l, Y(v)); g.lineTo(w - pad.r, Y(v)); g.stroke();
+    g.fillText(v, pad.l - 5, Math.min(h - 8, Math.max(8, Y(v))));
+  }
+  const guide = s.guide && s.guide();
+  if (guide) {
+    g.strokeStyle = css("--ink-2"); g.setLineDash([5, 4]);
+    g.beginPath(); g.moveTo(pad.l, Y(guide.y)); g.lineTo(w - pad.r, Y(guide.y)); g.stroke();
+    g.setLineDash([]); g.textAlign = "right"; g.fillStyle = css("--ink-2"); g.textBaseline = "bottom";
+    g.fillText(guide.label, w - pad.r - 2, Y(guide.y) - 2);
+  }
+
+  for (const series of s.series) {
+    g.strokeStyle = css(series.color); g.lineWidth = 2; g.lineJoin = "round"; g.beginPath();
+    let open = false, prev = null;
+    for (const t of ticks) {
+      const v = series.get(t);
+      if (v === null || v === undefined) { open = false; continue; }
+      const x = X(t.t_min), y = Y(Math.min(s.max, Math.max(s.min, v)));
+      if (!open) g.moveTo(x, y);
+      else if (series.step) { g.lineTo(x, prev); g.lineTo(x, y); }
+      else g.lineTo(x, y);
+      open = true; prev = y;
+    }
+    g.stroke();
+  }
+
+  const shown = hover === null ? ticks[ticks.length - 1] : ticks[Math.min(hover, ticks.length - 1)];
+  if (shown) {
+    $("r-" + s.id).textContent = s.read(shown);
+    if (hover !== null) {
+      g.strokeStyle = css("--ink"); g.lineWidth = 1;
+      g.beginPath(); g.moveTo(X(shown.t_min), pad.t); g.lineTo(X(shown.t_min), h - pad.b); g.stroke();
+    }
+  }
+}
+
+function drawOrbit(t) {
+  const c = $("orbit"), { g, w, h } = sizeCanvas(c);
+  g.clearRect(0, 0, w, h);
+  if (!meta) return;
+  const cx = w * 0.46, cy = h / 2, R = Math.min(w, h) * 0.36, k = 1 + meta.altitude_km / 6378.137, r = R * k;
+  const betaFactor = Math.cos((meta.beta_deg || 0) * Math.PI / 180);
+
+  g.fillStyle = css("--shadow");
+  g.fillRect(cx, cy - R, w - cx, 2 * R);
+  g.strokeStyle = css("--rule"); g.lineWidth = 1;
+  g.beginPath(); g.moveTo(cx, cy - R); g.lineTo(w, cy - R); g.moveTo(cx, cy + R); g.lineTo(w, cy + R); g.stroke();
+
+  g.fillStyle = css("--earth");
+  g.beginPath(); g.arc(cx, cy, R, 0, Math.PI * 2); g.fill();
+  g.fillStyle = css("--shadow");
+  g.beginPath(); g.arc(cx, cy, R, -Math.PI / 2, Math.PI / 2); g.fill();
+
+  g.strokeStyle = css("--ink-3"); g.setLineDash([2, 4]);
+  g.beginPath(); g.arc(cx, cy, r, 0, Math.PI * 2); g.stroke(); g.setLineDash([]);
+
+  g.fillStyle = css("--sun");
+  for (const dy of [-0.55, 0, 0.55]) {
+    g.fillRect(4, cy + dy * R - 1, 22, 2);
+    g.beginPath(); g.moveTo(32, cy + dy * R); g.lineTo(25, cy + dy * R - 4); g.lineTo(25, cy + dy * R + 4); g.fill();
+  }
+  g.font = `600 11px ${css("--display")}`; g.textAlign = "left"; g.textBaseline = "top";
+  g.fillText("SUN", 4, cy + 0.55 * R + 8);
+
+  g.fillStyle = css("--ink-3"); g.textAlign = "right";
+  g.fillText("EARTH'S SHADOW", w - 2, cy - R + 6);
+
+  if (!t) return;
+  const a = Math.PI + (t.theta_deg * Math.PI / 180);
+  const sx = cx + r * Math.cos(a), sy = cy + r * Math.sin(a);
+  g.strokeStyle = css("--panel"); g.lineWidth = 3;
+  g.fillStyle = t.sun ? css("--sun") : css("--ink");
+  g.beginPath(); g.arc(sx, sy, 6, 0, Math.PI * 2); g.stroke(); g.fill();
+}
+
+function statsHtml(t) {
+  const s = meta.summary, tokens = ticks.reduce((n, k) => n + k.units, 0);
+  const tiles = [
+    ["Jobs done", t ? t.done : 0], ["Jobs missed", t ? t.missed : 0],
+    ["Critical missed", t ? t.p1_missed : 0, t && t.p1_missed > 0],
+    ["Throttled", `${t ? t.throttle_min : 0} min`], ["Load shed", `${t ? t.shed_min : 0} min`],
+    [meta.unit === "tokens" ? "Tokens" : "Work units", tokens.toLocaleString("en-US")],
+  ];
+  return tiles.map(([k, v, alert]) => `<div class="stat${alert ? " alert" : ""}"><span class="label">${k}</span><b>${v}</b></div>`).join("");
+}
+
+function render() {
+  const t = hover === null ? ticks[ticks.length - 1] : ticks[Math.min(hover, ticks.length - 1)];
+  if (meta) {
+    const hw = meta.hardware || {};
+    $("name").textContent = meta.mission;
+    $("what").textContent = `${meta.policy} · ${meta.altitude_km} km, beta ${meta.beta_deg}° · ${meta.speed}× speed`;
+    $("foot").textContent = "";
+    for (const line of [`${hw.device || ""}${hw.on_ac_power === false ? ", on battery" : ""}`,
+                        `${meta.array_peak_w} W array · ${meta.battery_wh} Wh battery · ${meta.radiator_m2} m² radiator`,
+                        `Radiator can hold ${fix((meta.sustainable_duty || 0) * 100, 0)} % duty`,
+                        "Watts are measured from the GPU. The orbit, battery and radiator are simulated. Shaded bands are eclipses, including ones still ahead."]) {
+      const span = document.createElement("span"); span.textContent = line; $("foot").append(span);
+    }
+    $("board").innerHTML = statsHtml(t);
+  }
+  drawOrbit(t);
+  STRIPS.forEach(drawStrip);
+  if (!t) return;
+  $("clock").textContent = `T+ ${fix(t.t_min, 1)} min`;
+  $("orbitNo").textContent = fix(t.orbit, 2);
+  $("light").className = "pill " + (t.sun ? "sun" : "dark");
+  $("lightText").textContent = t.sun ? "Sunlight" : "Eclipse";
+  $("jobName").textContent = t.job || "No job";
+  const st = $("jobState");
+  st.className = "state " + (t.job ? "run" : t.held ? "held" : "idle");
+  st.textContent = t.job ? "Running" : t.held ? "Held by protection" : (t.queue ? "Waiting" : "Idle");
+  const out = $("output"), follow = out.scrollTop + out.clientHeight >= out.scrollHeight - 30;
+  if (out.textContent !== text) { out.textContent = text; if (follow) out.scrollTop = out.scrollHeight; }
+}
+
+for (const s of STRIPS) {
+  const c = $("c-" + s.id);
+  c.addEventListener("mousemove", e => {
+    if (!meta || !ticks.length) return;
+    const box = c.getBoundingClientRect(), frac = (e.clientX - box.left - 30) / (box.width - 36);
+    hover = Math.max(0, Math.min(ticks.length - 1, Math.round(frac * meta.duration_min)));
+    render();
+  });
+  c.addEventListener("mouseleave", () => { hover = null; render(); });
+}
+window.addEventListener("resize", render);
+
+async function poll() {
+  let wait = 400;
+  try {
+    if (!meta) meta = await (await fetch("/api/meta")).json();
+    const data = await (await fetch(`/api/ticks?since=${ticks.length}`)).json();
+    ticks = ticks.concat(data.ticks); text = data.text;
+    if (data.finished && !finished) { finished = true; meta = await (await fetch("/api/meta")).json(); }
+    render();
+  } catch (err) {
+    $("what").textContent = "Lost contact with the flight loop. Is it still running?";
+    wait = 3000;
+  }
+  if (!finished) setTimeout(poll, wait);
+}
+
+function startReplay() {
+  meta = REPLAY.meta;
+  const all = REPLAY.ticks;
+  $("replay").classList.add("on");
+  const scrub = $("scrub"), play = $("play"), rate = $("rate");
+  scrub.max = all.length;
+  let cursor = 0, running = true, last = performance.now();
+  const paint = () => {
+    const n = Math.floor(cursor);
+    ticks = all.slice(0, n);
+    text = ticks.reduce((acc, t) => acc + (t.text || ""), "").slice(-6000);
+    scrub.value = n;
+    render();
+  };
+  const frame = now => {
+    const dt = (now - last) / 1000; last = now;
+    if (running) {
+      cursor = Math.min(all.length, cursor + dt * Number(rate.value) / 60);
+      if (cursor >= all.length) { running = false; play.textContent = "Replay"; }
+      paint();
+    }
+    requestAnimationFrame(frame);
+  };
+  play.addEventListener("click", () => {
+    if (cursor >= all.length) cursor = 0;
+    running = !running; play.textContent = running ? "Pause" : "Play"; last = performance.now();
+  });
+  scrub.addEventListener("input", () => { cursor = Number(scrub.value); paint(); });
+  if (matchMedia("(prefers-reduced-motion: reduce)").matches) { cursor = all.length; running = false; play.textContent = "Replay"; }
+  paint();
+  requestAnimationFrame(frame);
+}
+
+if (document.fonts && document.fonts.ready) document.fonts.ready.then(render);
+if (REPLAY) startReplay(); else poll();
+</script>
+</body>
+</html>

@@ -20,8 +20,12 @@ from __future__ import annotations
 
 import math
 from dataclasses import dataclass, field
+from typing import TYPE_CHECKING
 
 import numpy as np
+
+if TYPE_CHECKING:
+    from .thermal import ThermalConfig
 
 EARTH_RADIUS_KM = 6378.137
 EARTH_MU_KM3_S2 = 398600.4418  # gravitational parameter, G * M_earth
@@ -44,6 +48,9 @@ class OrbitPowerConfig:
 
     # --- Loads ---------------------------------------------------------
     bus_load_w: float = 2.5  # radios, ADCS, heaters, flight computer: always on
+    # What the compute payload draws with no job running. 0 = power-gated, which
+    # is the Phase 1 assumption. A real GPU with a model loaded is nowhere near 0.
+    payload_idle_w: float = 0.0
 
     # --- Battery -------------------------------------------------------
     battery_capacity_wh: float = 12.0
@@ -52,6 +59,9 @@ class OrbitPowerConfig:
     charge_efficiency: float = 0.95  # fraction of charging energy actually stored
     discharge_efficiency: float = 0.95  # fraction of stored energy actually delivered
     max_charge_w: float = 6.0  # Li-ion charge-rate limit (0.5C for a 12 Wh pack)
+
+    # --- Thermal -------------------------------------------------------
+    thermal: ThermalConfig | None = None  # None = no thermal limit (Phase 1)
 
     # --- Simulation ----------------------------------------------------
     dt_min: float = 1.0
@@ -223,7 +233,7 @@ def orbit_energy_budget(cfg: OrbitPowerConfig, avg_compute_w: float = 0.0) -> di
     t = np.arange(n) * cfg.dt_min
     dt_h = cfg.dt_min / 60.0
     solar = solar_input_w(t, cfg)
-    load = cfg.bus_load_w + avg_compute_w
+    load = cfg.bus_load_w + cfg.payload_idle_w + avg_compute_w
     energy_in = float(solar.sum() * dt_h)
     energy_out = load * cfg.period_min / 60.0
 
@@ -238,6 +248,7 @@ def orbit_energy_budget(cfg: OrbitPowerConfig, avg_compute_w: float = 0.0) -> di
         "eclipse_min": cfg.eclipse_min,
         "energy_in_wh": energy_in,
         "bus_wh": cfg.bus_load_w * cfg.period_min / 60.0,
+        "idle_wh": cfg.payload_idle_w * cfg.period_min / 60.0,
         "compute_wh": avg_compute_w * cfg.period_min / 60.0,
         "battery_loss_wh": loss_wh,
         "margin_wh": energy_in - energy_out - loss_wh,

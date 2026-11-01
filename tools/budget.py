@@ -23,6 +23,8 @@ def show(cfg: OrbitPowerConfig, compute_w: float, label: str) -> None:
     print(f"  eclipse             {b['eclipse_min']:6.1f} min   (beta {cfg.beta_deg:g} deg)")
     print(f"  energy in (array)   {b['energy_in_wh']:6.2f} Wh    ({cfg.panel_mode}, {cfg.array_peak_w:g} W peak)")
     print(f"  bus load            {b['bus_wh']:6.2f} Wh    ({cfg.bus_load_w:g} W always on)")
+    if cfg.payload_idle_w:
+        print(f"  payload idle        {b['idle_wh']:6.2f} Wh    ({cfg.payload_idle_w:g} W always on)")
     print(f"  compute (average)   {b['compute_wh']:6.2f} Wh    ({compute_w:g} W average)")
     print(f"  battery losses      {b['battery_loss_wh']:6.2f} Wh    (round trip {cfg.charge_efficiency * cfg.discharge_efficiency:.0%})")
     verdict = "closes" if b["margin_wh"] >= 0 else "DOES NOT CLOSE: no scheduler can fix this"

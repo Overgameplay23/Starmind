@@ -136,5 +136,35 @@ Results are appended to `measure/results.csv`. Commit that file.
 
 ## Then
 
-Send the `results.csv` rows back (or commit them). The means become `JobProfile`s in
-`MEASURED_PROFILES`, and the simulation reruns on your measured numbers.
+Commit the `results.csv` rows. The means become `JobProfile`s, the same way the GPU's numbers
+became `MEASURED_PROFILES`, and the simulation reruns on your measured numbers.
+
+## No Pi yet? An Nvidia GPU does all of this
+
+Phase 2 is already done on a laptop GPU, without any wiring, because Nvidia GPUs have a hardware
+energy counter:
+
+```bash
+python -m flatsat.calibrate       # real joules per token, written to measure/results_gpu.csv
+```
+
+Log whether the laptop is plugged in. On battery this GPU is capped at 40 W; on the charger it
+can draw more, so the two sets of numbers aren't interchangeable. The script records it for you.
+
+The GPU meter sees the GPU only. The INA226 sees the whole Pi, which is the more honest number for
+a real flight computer, and it's the reason to still do this.
+
+## Flying the FlatSat on the Pi
+
+Once `sensor_check.py` works, the flight software runs on the Pi with no code changes. The `pi_bench`
+mission is the original 9 W spacecraft, sized for a Pi's few watts, and the `cpu` payload needs
+only numpy:
+
+```bash
+pip install numpy matplotlib smbus2
+python -m flatsat.run --mission pi_bench --payload cpu --meter ina226 --shunt 0.008 --no-browser
+```
+
+Open `http://<pi-address>:8765` from a laptop on the same network only after you change the bind
+address in `flatsat/server.py`; by default it listens on the Pi itself. The driver is tested against
+a fake I2C bus, but this path has **not yet been run on real hardware**.

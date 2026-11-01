@@ -6,7 +6,7 @@ import numpy as np
 
 from src.orbit_power import OrbitPowerConfig
 from src.scheduler import MINUTES_PER_WEEK, make_job_stream, simulate
-from src.workload_profile import DEFAULT_MIX
+from src.workload_profile import DEFAULT_MIX, SYNTHETIC_PROFILES
 
 # Fixed colour per policy (never re-assigned by rank), validated categorical order.
 POLICY_COLORS = {
@@ -15,6 +15,7 @@ POLICY_COLORS = {
     "threshold": "#1baf7a",
     "predictive": "#eda100",
 }
+HEAT_POLICY_COLORS = {"tiered": "#e87ba4", "refusal": "#008300"}  # the next two slots, in order
 SURFACE = "#fcfcfb"
 TEXT = "#0b0b0b"
 TEXT_2 = "#52514e"
@@ -35,6 +36,10 @@ METRICS = [
 
 
 def color_for(policy_name: str) -> str:
+    if policy_name.endswith("_tiered"):
+        return HEAT_POLICY_COLORS["tiered"]
+    if "_t" in policy_name and policy_name.startswith("predictive"):
+        return HEAT_POLICY_COLORS["refusal"]
     for key, col in POLICY_COLORS.items():
         if policy_name.startswith(key):
             return col
@@ -48,9 +53,10 @@ def run_policies(
     rate: float = 0.08,
     mix=DEFAULT_MIX,
     duration_min: float = MINUTES_PER_WEEK,
+    profiles=SYNTHETIC_PROFILES,
 ) -> dict[str, dict[str, tuple[float, float]]]:
     """Run every policy on the SAME job streams; return {policy: {metric: (mean, std)}}."""
-    streams = [make_job_stream(duration_min, seed=s, rate_per_min=rate, mix=mix) for s in range(seeds)]
+    streams = [make_job_stream(duration_min, seed=s, rate_per_min=rate, profiles=profiles, mix=mix) for s in range(seeds)]
     out = {}
     for p in policies:
         rows = []
@@ -58,6 +64,8 @@ def run_policies(
             r = simulate(cfg, arr, p, duration_min)
             row = {m: float(getattr(r, m)) for m, _, _ in METRICS if hasattr(r, m)}
             row["p1_missed"] = float(r.missed_by_priority.get(1, 0))
+            row["thermal_throttle_min"] = r.thermal_throttle_min
+            row["max_chip_c"] = r.max_chip_c
             rows.append(row)
         out[p.__name__] = {
             m: (float(np.mean([row[m] for row in rows])), float(np.std([row[m] for row in rows])))
