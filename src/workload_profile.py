@@ -52,6 +52,8 @@ HEAVY_MIX: list[float] = [0.30, 0.30, 0.40]
 
 # Phase 2, measured: SmolLM2-135M (Q4_K_M) through Ollama on an RTX 5070 Ti Laptop
 # GPU, on battery (GPU capped at 40 W), read from the GPU's hardware energy counter.
+# That counter later failed (see flatsat/meters.py). On 2026-11-08 the power sensor read
+# 28-32 W for this model generating nonstop on battery, so these numbers stand.
 # Five 12 s runs per class, spread under 1 %. Raw rows: measure/results_gpu.csv.
 # Power is the GPU's total draw while the job runs, so idle is already inside it.
 # Runtime, priority, deadline and value are mission choices, kept from above.

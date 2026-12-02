@@ -2,7 +2,7 @@
 calibrate.py — Phase 2 on a GPU: what does a token actually cost?
 
 Runs the real job classes on the real payload and measures them with the GPU's
-hardware energy counter. The protocol is the one in docs/HARDWARE_SETUP.md: same
+own power sensor. The protocol is the one in docs/HARDWARE_SETUP.md: same
 every time, repeated, with idle power measured separately.
 
   1. Idle with the model unloaded (the GPU has nothing to do).
@@ -25,7 +25,7 @@ import statistics
 import time
 from pathlib import Path
 
-from .meters import NvmlMeter
+from .meters import NvmlMeter, check_power
 from .payload import DEFAULT_MODEL, PROMPTS, Generation, OllamaClient
 
 OUT = Path(__file__).resolve().parent.parent / "measure" / "results_gpu.csv"
@@ -35,7 +35,18 @@ STATUS = "battery 62 percent, radiator 41 C, chip 58 C, sunlight, 3 jobs queued"
 def idle_w(meter: NvmlMeter, seconds: float) -> float:
     e0, t0 = meter.joules(), time.perf_counter()
     time.sleep(seconds)
-    return (meter.joules() - e0) / (time.perf_counter() - t0)
+    return check_power(meter, (meter.joules() - e0) / (time.perf_counter() - t0), "at idle")
+
+
+def append_rows(path: Path, rows: list[dict]) -> None:
+    """Appends rows, widening the header if they bring a new column, so every row lines up."""
+    old = list(csv.DictReader(path.open(encoding="utf-8"))) if path.exists() else []
+    fields = list(old[0]) if old else []
+    fields += [key for key in rows[0] if key not in fields]
+    with path.open("w", newline="", encoding="utf-8") as f:
+        w = csv.DictWriter(f, fieldnames=fields)
+        w.writeheader()
+        w.writerows(old + rows)
 
 
 def sustained(meter: NvmlMeter, client: OllamaClient, job_class: str, seconds: float) -> dict:
@@ -53,6 +64,7 @@ def sustained(meter: NvmlMeter, client: OllamaClient, job_class: str, seconds: f
         temps.append(meter.snapshot()["real_temp_c"])
     dt = time.perf_counter() - t0
     joules = meter.joules() - e0
+    check_power(meter, joules / dt, f"running {job_class}")
     return {"seconds": dt, "tokens": tokens, "requests": requests, "power_w": joules / dt, "tok_per_s": tokens / dt,
             "j_per_token": joules / tokens, "peak_temp_c": max(temps)}
 
@@ -77,6 +89,7 @@ def main():
     e0, t0 = meter.joules(), time.perf_counter()
     client.load()
     load_s, load_j = time.perf_counter() - t0, meter.joules() - e0
+    check_power(meter, load_j / load_s, "while loading the model")
     print(f"cold load              {load_s:6.2f} s, {load_j:.1f} J")
 
     time.sleep(args.settle)
@@ -94,12 +107,7 @@ def main():
                          "idle_unloaded_w": round(p_unloaded, 3), "idle_loaded_w": round(p_loaded, 3),
                          "load_s": round(load_s, 3), "load_j": round(load_j, 2), "model": args.model, **cond, "timestamp": stamp})
 
-    new = not OUT.exists()
-    with OUT.open("a", newline="", encoding="utf-8") as f:
-        w = csv.DictWriter(f, fieldnames=list(rows[0]))
-        if new:
-            w.writeheader()
-        w.writerows(rows)
+    append_rows(OUT, rows)
 
     print()
     print(f"{'class':18s} {'power W':>12s} {'tok/s':>12s} {'J/token':>14s}")

@@ -31,7 +31,7 @@ project, not affiliated with SpaceX or Nvidia. [How this maps to the real progra
 
 ```bash
 pip install -r requirements.txt
-python -m pytest -q                  # 77 tests pinned to hand calculations
+python -m pytest -q                  # 85 tests pinned to hand calculations
 python -m tools.budget               # does the energy budget close?
 ```
 
@@ -75,7 +75,7 @@ Each file depends on the one before it.
 | `src/missions.py` | the spacecraft | Starmind Mini, sized around the real GPU |
 | `src/orbit_year.py` | the seasons | J2 node drift, sun-synchronous orbits, beta over a year |
 | `flatsat/flight.py` | the flight loop | real hardware inside the same `Spacecraft` the simulator uses |
-| `flatsat/payload.py`, `meters.py` | the hardware | real LLM work in pausable quanta; the GPU energy counter; the INA226 path |
+| `flatsat/payload.py`, `meters.py` | the hardware | real LLM work in pausable quanta; the GPU power sensor; the INA226 path |
 | `flatsat/server.py`, `dashboard.html`, `export.py` | mission control | live telemetry and self-contained replays |
 | `flatsat/campaign.py` | the check | every policy on hardware, compared tick by tick with the simulator |
 | `radiation/bitflip.py`, `tinynet.py` | the microscope | flipping stored bits; a hand-written network to flip them in |
@@ -124,7 +124,7 @@ important one), and deadline handling (a job that can no longer finish in time i
 
 `Spacecraft` in `src/scheduler.py` is one step loop. `simulate()` runs it as fast as the CPU allows.
 `flatsat/flight.py` runs the same class from a real clock: the GPU does real work for each tick, and
-the energy counter's real joules go into the simulated battery and radiator. With a perfect payload
+the GPU's measured joules go into the simulated battery and radiator. With a perfect payload
 the two give identical results, which a test enforces. A slow GPU delays jobs and a hungry one drains
 the battery, so hardware behavior reaches the scheduler with no special cases.
 
@@ -162,7 +162,8 @@ between them. A preempted job keeps its text and resumes, as the simulator assum
 ### Phase 2: measured on a real GPU
 
 RTX 5070 Ti Laptop GPU, SmolLM2-135M Q4_K_M, on battery (GPU capped at 40 W), from the GPU's hardware
-energy counter. Five 12-second runs per class.
+energy counter. Five 12-second runs per class. That counter later failed (see Honest limitations), but on 2026-11-08
+the GPU's power sensor read 28-32 W for the same model generating nonstop on battery, so these numbers stand.
 
 | Job class | Power | Tokens/s | Energy per token |
 |---|---|---|---|
@@ -264,6 +265,9 @@ looks across the whole orbit.
 * **The orbit, battery and radiator are simulated.** The GPU sits in a laptop with fans. Its real die never
   exceeded about 54 °C, and the "chip in orbit" number is the model's.
 * **The GPU meter sees the GPU only.** CPU, RAM and the rest of the laptop aren't counted. The INA226 path would see a whole board.
+* **The GPU's energy counter failed.** On 2026-11-08 it read 450 W to 37 kW on a GPU drawing 5-35 W, which wrecked a
+  calibration and a campaign. The meter now integrates the GPU's power sensor, which matches `nvidia-smi` within 3 %,
+  and any reading the hardware can't produce stops the run. Why the counter failed is unknown: same driver as before.
 * **All GPU numbers were measured on battery**, with the GPU capped at 40 W. Plugged in they will differ, so rerun `flatsat.calibrate`.
 * **Sim-vs-real rests on one flight**, and the full policy campaign at 60x hasn't been flown.
 * **The LLM is tiny.** SmolLM2 has 135 M parameters, which is far from a Rubin GPU's workload. Real inference, not the same scale.

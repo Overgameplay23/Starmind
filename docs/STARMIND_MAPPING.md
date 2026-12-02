@@ -18,7 +18,7 @@ with real hardware wherever a desk allows it.
 | Real system | This repo | Status |
 |---|---|---|
 | Rubin GPU running LLM inference | RTX 5070 Ti Laptop GPU running SmolLM2 through Ollama | **Real** |
-| Payload power telemetry | The GPU's hardware energy counter, read every tick | **Real** |
+| Payload power telemetry | The GPU's power sensor, sampled 50 times a second and integrated every tick | **Real** |
 | Inference jobs | Real prompts producing real tokens | **Real** |
 | Bit flips in weights | Real bit flips in a real neural network and a real GGUF weights file | **Real flips**, simulated cause |
 | Flight software | `flatsat/`: a real-time scheduler driving the hardware | **Real** |

@@ -4,4 +4,4 @@ pulp>=2.8,<3      # optimal baseline only; 3.x changed the API
 highspy>=1.7      # fast MILP solver used by PuLP
 pytest>=7
 scikit-learn>=1.3 # radiation lab: the digits dataset ships inside this package
-nvidia-ml-py>=12  # FlatSat: reads the GPU's energy counter (Nvidia GPUs only)
+nvidia-ml-py>=12  # FlatSat: reads the GPU's power sensor (Nvidia GPUs only)

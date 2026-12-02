@@ -141,8 +141,8 @@ became `MEASURED_PROFILES`, and the simulation reruns on your measured numbers.
 
 ## No Pi yet? An Nvidia GPU does all of this
 
-Phase 2 is already done on a laptop GPU, without any wiring, because Nvidia GPUs have a hardware
-energy counter:
+Phase 2 is already done on a laptop GPU, without any wiring, because Nvidia GPUs report their own
+power draw:
 
 ```bash
 python -m flatsat.calibrate       # real joules per token, written to measure/results_gpu.csv

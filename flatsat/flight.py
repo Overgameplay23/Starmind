@@ -41,6 +41,7 @@ from src.orbit_power import OrbitPowerConfig, orbit_angle_deg
 from src.scheduler import Arrival, Policy, SimResult, Spacecraft
 from src.thermal import sustainable_duty
 
+from .meters import check_power
 from .payload import Payload
 
 MAX_HONEST_SPEED = 60.0  # measured on the RTX 5070 Ti; see the module docstring
@@ -157,7 +158,7 @@ def run_flight(
             measured_w = None
             if meter:
                 joules = meter.joules()
-                measured_w = (joules - last_j) / (now - last_t)
+                measured_w = check_power(meter, (joules - last_j) / (now - last_t), f"on tick {i}")
                 last_j = joules
             last_t = now
 

@@ -3,18 +3,22 @@ Tests for the flight software, no GPU or Ollama needed. The important one is the
 first: with a perfect payload, flying in real time must equal simulating.
 """
 
+import csv
 import json
+import sys
 import threading
 import time
 import urllib.request
+from types import SimpleNamespace
 
 import numpy as np
 import pytest
 
+from flatsat.calibrate import append_rows
 from flatsat.export import SLOT, load_flight, replay_html
 from flatsat.flight import Telemetry, run_flight, status_line
-from flatsat.meters import SensorMeter
-from flatsat.payload import CHATML, CpuPayload, DryPayload, Generation
+from flatsat.meters import MeterFault, NvmlMeter, SensorMeter, check_power
+from flatsat.payload import CHATML, CpuPayload, DryPayload, Generation, OllamaClient, PayloadFault
 from flatsat.server import DASHBOARD, serve
 from src.missions import starmind_mini
 from src.scheduler import Spacecraft, greedy, make_job_stream, predictive, simulate
@@ -153,6 +157,33 @@ def test_cpu_payload_does_real_work():
     assert payload.take_units() > 0
 
 
+def test_a_payload_that_dies_stops_the_flight():
+    class Unplugged(CpuPayload):
+        def nominal_rate(self, tick_s):
+            return 100.0
+
+        def _work(self, want):
+            raise ConnectionRefusedError("ollama is not running")
+
+    cfg, duration, arrivals = mission(orbits=1)
+    with pytest.raises(PayloadFault, match="ollama is not running"):
+        run_flight(cfg, arrivals, greedy(), Unplugged(size=8), None, Telemetry({}), duration, speed=12_000)  # 5 ms ticks
+
+
+def test_an_ollama_error_partway_through_a_reply_is_raised():
+    class Response:
+        status = 200
+
+        def __iter__(self):
+            yield b'{"response": "a", "done": false}\n'
+            yield b'{"error": "prediction aborted, token repeat limit reached"}\n'
+
+    client = OllamaClient()
+    client._post = lambda path, body, timeout: (SimpleNamespace(close=lambda: None), Response())
+    with pytest.raises(RuntimeError, match="token repeat limit"):
+        list(client.stream("hi"))
+
+
 def test_sensor_meter_integrates_power():
     class FiveWatts:
         def read(self):
@@ -163,6 +194,87 @@ def test_sensor_meter_integrates_power():
     joules = meter.joules()
     meter.close()
     assert joules == pytest.approx(5.0 * 0.3, rel=0.35)
+
+
+class FakeNvml:
+    """Stands in for pynvml: a GPU drawing `watts`, whose energy counter has gone mad like the real one did."""
+
+    NVML_FI_DEV_POWER_INSTANT = 186
+    NVML_SUCCESS = 0
+    NVMLError = RuntimeError
+
+    def __init__(self, watts, instant=True):
+        self.watts, self.instant = watts, instant
+
+    def nvmlInit(self): pass
+    def nvmlShutdown(self): pass
+    def nvmlDeviceGetHandleByIndex(self, index): return "gpu0"
+    def nvmlDeviceGetName(self, handle): return "Fake GPU"
+    def nvmlSystemGetDriverVersion(self): return "0"
+    def nvmlDeviceGetEnforcedPowerLimit(self, handle): return 40_000
+    def nvmlDeviceGetPowerManagementLimitConstraints(self, handle): return [5_000, 115_000]
+    def nvmlDeviceGetTotalEnergyConsumption(self, handle): return int(time.perf_counter() * 3.7e7)  # about 37 kW
+    def nvmlDeviceGetPowerUsage(self, handle): return int(self.watts * 1000)
+
+    def nvmlDeviceGetFieldValues(self, handle, fields):
+        status = self.NVML_SUCCESS if self.instant else 3  # 3 = not supported
+        return [SimpleNamespace(nvmlReturn=status, value=SimpleNamespace(uiVal=int(self.watts * 1000)))]
+
+
+@pytest.mark.parametrize("instant", [True, False], ids=["instant field", "averaged reading"])
+def test_nvml_meter_integrates_the_power_sensor_not_the_counter(monkeypatch, instant):
+    monkeypatch.setitem(sys.modules, "pynvml", FakeNvml(30.0, instant))
+    meter = NvmlMeter(hz=500)
+    threading.Event().wait(0.3)
+    joules = meter.joules()
+    source = meter.conditions()["power_source"]
+    meter.close()
+    assert joules == pytest.approx(30.0 * 0.3, rel=0.35)
+    assert source == ("instant power sensor" if instant else "averaged power sensor")
+    assert meter.max_plausible_w == pytest.approx(143.75)
+
+
+def test_check_power_refuses_what_the_hardware_cant_do():
+    gpu = SimpleNamespace(name="gpu", max_plausible_w=143.75)
+    assert check_power(gpu, 30.0, "here") == 30.0
+    for nonsense in (1613.2, -5.0, float("nan"), float("inf")):
+        with pytest.raises(MeterFault):
+            check_power(gpu, nonsense, "here")
+    assert check_power(object(), 1613.2, "here") == 1613.2  # no known ceiling, so only nonsense is refused
+
+
+def test_an_impossible_reading_stops_the_flight():
+    cfg, duration, arrivals = mission(orbits=1)
+    meter = FixedMeter(1613.2)  # greedy's mean payload power from the broken counter, 2026-11-08
+    meter.max_plausible_w = 143.75
+    with pytest.raises(MeterFault, match="on tick"):
+        run_flight(cfg, arrivals, greedy(), DryPayload(), meter, Telemetry({}), duration, FAST)
+
+
+def test_a_sensor_that_dies_mid_run_is_loud():
+    class Dies:
+        reads = 0
+
+        def read(self):
+            self.reads += 1
+            if self.reads > 3:
+                raise OSError("i2c bus gone")
+            return 5.0, 1.0
+
+    meter = SensorMeter(Dies(), hz=500)
+    threading.Event().wait(0.1)
+    with pytest.raises(MeterFault, match="i2c bus gone"):
+        meter.joules()
+    meter.close()
+
+
+def test_calibration_rows_with_a_new_column_still_line_up(tmp_path):
+    path = tmp_path / "results.csv"
+    append_rows(path, [{"job_class": "a", "power_w": 30.1}])
+    append_rows(path, [{"job_class": "b", "power_w": 29.4, "power_source": "instant power sensor"}])
+    rows = list(csv.DictReader(path.open(encoding="utf-8")))
+    assert [r["job_class"] for r in rows] == ["a", "b"]
+    assert (rows[0]["power_source"], rows[1]["power_source"]) == ("", "instant power sensor")
 
 
 def test_server_serves_dashboard_and_telemetry():

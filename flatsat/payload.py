@@ -16,6 +16,10 @@ Pausing happens between short quanta of work, never in the middle of one. Beyond
 being how real flight software behaves, this one is forced on us: cancelling an
 Ollama generation mid-stream can leave the server hanging on every later request
 (seen on 0.40.13). A paused job keeps its text and picks up where it stopped.
+
+If the worker dies (Ollama stopped, an error partway through a reply), the next
+take_units() raises PayloadFault. A run stops instead of flying on with a payload
+that silently does nothing.
 """
 
 from __future__ import annotations
@@ -74,7 +78,10 @@ class OllamaClient:
                 raise RuntimeError(f"ollama returned {resp.status}: {resp.read()[:200]!r}")
             for line in resp:
                 if line.strip():
-                    yield json.loads(line)
+                    chunk = json.loads(line)
+                    if "error" in chunk:  # once streaming has started, a failure arrives as a line, not a status
+                        raise RuntimeError(f"ollama failed partway through a reply: {chunk['error']}")
+                    yield chunk
         finally:
             conn.close()
 
@@ -113,6 +120,10 @@ class Generation:
             self.finished = True
 
 
+class PayloadFault(RuntimeError):
+    """The payload's worker died."""
+
+
 class Payload:
     """Worker-thread plumbing shared by the real payloads."""
 
@@ -124,6 +135,7 @@ class Payload:
         self._stop = threading.Event()
         self._thread = threading.Thread(target=self._loop, daemon=True)
         self.status = ""
+        self.error: Exception | None = None
 
     def start(self) -> None:
         self._thread.start()
@@ -143,6 +155,8 @@ class Payload:
         raise NotImplementedError
 
     def take_units(self) -> int:
+        if self.error is not None:
+            raise PayloadFault(f"{type(self).__name__} stopped working: {self.error!r}") from self.error
         with self._lock:
             units, self._units = self._units, 0
         return units
@@ -159,12 +173,15 @@ class Payload:
                 self._text.append(text)
 
     def _loop(self) -> None:
-        while not self._stop.is_set():
-            want = self._want
-            if want is None:
-                time.sleep(0.005)
-            else:
-                self._work(want)
+        try:
+            while not self._stop.is_set():
+                want = self._want
+                if want is None:
+                    time.sleep(0.005)
+                else:
+                    self._work(want)
+        except Exception as exc:  # a dead worker would otherwise look like a payload with no work to do
+            self.error = exc
 
     def _work(self, want: tuple) -> None:
         raise NotImplementedError
