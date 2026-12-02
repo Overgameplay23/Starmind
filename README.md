@@ -16,8 +16,8 @@ project, not affiliated with SpaceX or Nvidia. [How this maps to the real progra
 | Question | Answer | Evidence |
 |---|---|---|
 | Does the simulator match real hardware? | On energy, yes: 0.7 % battery gap, 24.2 W real vs. 24.5 W predicted. On job timing, no: 22 jobs vs. 26, because the GPU ran 21 % below its calibrated token rate | One 60x flight, [below](#the-flatsat) |
-| What does a token cost? | 0.11 J at about 30 W, with under 1 % spread | `measure/results_gpu.csv` |
-| Is a compute node ever really idle? | No. It idles at half its active power, so the model's old 0 W assumption was wrong | same |
+| What does a token cost? | 0.09-0.11 J at 25-31 W. Two calibrations with two different meters disagree by about 15 %, and I haven't resolved why | `measure/results_gpu.csv`, [below](#phase-2-measured-on-a-real-gpu) |
+| Is a compute node ever really idle? | No. It idles at a third to a half of its active power (8.8-14.9 W), so the model's old 0 W assumption was wrong | same |
 | What limits sustained compute? | The radiator. Delivered compute tracks the heat-balance limit, and past it only more area helps | `results/thermal_ceiling.png` |
 | Should a hot satellite refuse jobs? | No. Heat recovers in minutes, so pausing beats refusing: 128 missed jobs vs. 165 | `results/thermal.md` |
 | Why one chip at a time? | Thermal mass buys bursts, not sustained power: 64 minutes for one GPU on this radiator, 6 for four | `results/thermal.md` |
@@ -161,9 +161,11 @@ between them. A preempted job keeps its text and resumes, as the simulator assum
 
 ### Phase 2: measured on a real GPU
 
-RTX 5070 Ti Laptop GPU, SmolLM2-135M Q4_K_M, on battery (GPU capped at 40 W), from the GPU's hardware
-energy counter. Five 12-second runs per class. That counter later failed (see Honest limitations), but on 2026-11-08
-the GPU's power sensor read 28-32 W for the same model generating nonstop on battery, so these numbers stand.
+RTX 5070 Ti Laptop GPU, SmolLM2-135M Q4_K_M, on battery (GPU capped at 40 W). Measured twice with the same
+protocol (8 s settle before each idle reading, five runs per class) but two different meters, and **the two disagree**.
+
+**2026-10-31, the GPU's cumulative energy counter**, 12-second runs. The simulator's job profiles and the
+FlatSat flight use these numbers.
 
 | Job class | Power | Tokens/s | Energy per token |
 |---|---|---|---|
@@ -171,8 +173,25 @@ the GPU's power sensor read 28-32 W for the same model generating nonstop on bat
 | user_inference | 30.57 ± 0.20 W | 276 ± 3 | 0.111 ± 0.001 J |
 | batch_summary | 31.00 ± 0.32 W | 289 ± 4 | 0.107 ± 0.001 J |
 
-Idle was 14.9 W with the model loaded and 13.7 W unloaded, measured shortly after activity. A cold load
-costs 52.8 J, so unloading the model only pays off for gaps longer than about 44 seconds.
+Idle was 14.9 W with the model loaded and 13.7 W unloaded. A cold load cost 52.8 J, so unloading the model
+only paid off for gaps longer than about 44 seconds.
+
+**2026-11-30, the GPU's power sensor sampled at 50 Hz and integrated**, 15-second runs, after the energy
+counter failed (see Honest limitations).
+
+| Job class | Power | Tokens/s | Energy per token |
+|---|---|---|---|
+| telemetry_triage | 25.33 ± 0.65 W | 282 ± 9 | 0.090 ± 0.005 J |
+| user_inference | 25.45 ± 0.67 W | 285 ± 12 | 0.089 ± 0.002 J |
+| batch_summary | 26.18 ± 1.10 W | 306 ± 20 | 0.086 ± 0.002 J |
+
+Idle was 8.8 W with the model loaded and 7.1 W unloaded. A cold load cost 25.2 J, so the break-even gap is about 15 seconds.
+
+Throughput agrees within 6 %, but active power reads about 15 % lower and loaded idle 6 W lower. Either the
+counter already read high on 2026-10-31 (it failed outright a week later), or sampling the sensor at 50 Hz misses
+power between samples. A 2026-11-08 spot check of the sensor read 28-32 W, between the two. The FlatSat's
+sim-vs-real match used the same meter for calibration and flight, so it tests the model's consistency, not the
+meter's absolute accuracy. Settling this needs a reference outside the GPU, such as a meter on the laptop's charger input.
 
 ### Heat (20 seeds, one week, measured profiles, 0.11 jobs/min)
 
@@ -268,6 +287,7 @@ looks across the whole orbit.
 * **The GPU's energy counter failed.** On 2026-11-08 it read 450 W to 37 kW on a GPU drawing 5-35 W, which wrecked a
   calibration and a campaign. The meter now integrates the GPU's power sensor, which matches `nvidia-smi` within 3 %,
   and any reading the hardware can't produce stops the run. Why the counter failed is unknown: same driver as before.
+  A recalibration with the sensor reads about 15 % lower than the counter did, which is also unresolved (see Phase 2).
 * **All GPU numbers were measured on battery**, with the GPU capped at 40 W. Plugged in they will differ, so rerun `flatsat.calibrate`.
 * **Sim-vs-real rests on one flight**, and the full policy campaign at 60x hasn't been flown.
 * **The LLM is tiny.** SmolLM2 has 135 M parameters, which is far from a Rubin GPU's workload. Real inference, not the same scale.
