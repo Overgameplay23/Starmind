@@ -1,4 +1,4 @@
-Per-orbit budget: period 92.6 min, eclipse 36.1 min | in 8.55 Wh, bus 3.86 Wh, compute demand 3.72 Wh, battery losses 0.32 Wh -> margin +0.65 Wh
+Per-orbit budget: period 92.6 min, eclipse 36.1 min | in 8.47 Wh, bus 3.86 Wh, compute demand 3.72 Wh, battery losses 0.32 Wh -> margin +0.57 Wh
 
 **One week, 20 seeds, 0.08 jobs/min, 9 W array**
 

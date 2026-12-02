@@ -15,12 +15,12 @@ project, not affiliated with SpaceX or Nvidia. [How this maps to the real progra
 
 | Question | Answer | Evidence |
 |---|---|---|
-| Does the simulator match real hardware? | On energy, yes: 0.7 % battery gap, 24.2 W real vs. 24.5 W predicted. On job timing, no: 22 jobs vs. 26, because the GPU ran 21 % below its calibrated token rate | One 60x flight, [below](#the-flatsat) |
+| Does the simulator match real hardware? | The battery tracked within 0.7 % and mean power agreed (24.2 W real vs. 24.5 W predicted), but partly because two errors cancel: the GPU drew less than modeled while working and more while idle. Job count didn't match: 22 vs. 26, because the GPU ran 21 % below its calibrated token rate | One 60x flight, [below](#the-flatsat) |
 | What does a token cost? | 0.09-0.11 J at 25-31 W. Two calibrations with two different meters disagree by about 15 %, and I haven't resolved why | `measure/results_gpu.csv`, [below](#phase-2-measured-on-a-real-gpu) |
 | Is a compute node ever really idle? | No. It idles at a third to a half of its active power (8.8-14.9 W), so the model's old 0 W assumption was wrong | same |
 | What limits sustained compute? | The radiator. Delivered compute tracks the heat-balance limit, and past it only more area helps | `results/thermal_ceiling.png` |
 | Should a hot satellite refuse jobs? | No. Heat recovers in minutes, so pausing beats refusing: 128 missed jobs vs. 165 | `results/thermal.md` |
-| Why one chip at a time? | Thermal mass buys bursts, not sustained power: 64 minutes for one GPU on this radiator, 6 for four | `results/thermal.md` |
+| Why one chip at a time? | Thermal mass buys bursts, not sustained power: 54 minutes for one GPU on this radiator, 6 for four | `results/thermal.md` |
 | Which bit kills a neural net? | One bit position, the top exponent bit. It causes almost all the loss from a single flip | `results/radiation_bits.png` |
 | Does radiation hurt training more than inference? | In this small network, yes: 11 % vs. 59 % accuracy at the same dose. A cheap range check holds training near 98 % | `results/radiation.md` |
 | How fragile is a real LLM? | About 270 flipped bits out of 830 million took it from 75 % to 22 % of facts correct; about 840 took it to 0 % | `results/radiation_llm.md` |
@@ -102,16 +102,19 @@ Every watt of compute becomes a watt of heat. The radiator is one thermal mass w
 35 minutes, and the chip sits a fixed number of degrees above it.
 
 **Protection.** Like a real power system, the simulator pauses compute (load shedding) if running
-it would push the battery below its floor, and throttles it if the chip is over its limit. Policies
-can't turn this off, so "never breaks the floor" is not a policy's achievement; *not needing* to be
-paused is.
+a job would push the battery below its floor, and throttles it if the chip is over its limit. Policies
+can't turn this off, so what separates them is how often they need to be paused. Two limits of this
+protection show up in the tables. The floor only stops jobs: the bus and the payload's idle draw keep
+running, so the battery can still fall below 30 % (the min-charge columns). And the thermal check reads
+the temperature at the start of a step, so the chip overshoots its limit by about half a degree at
+one-minute steps (85.5 °C against 85 °C).
 
 **The policies.**
 
 | Policy | Rule |
 |---|---|
 | greedy | Start the most important job as soon as the processor is free |
-| sunlight_only | Compute only while the array produces |
+| sunlight_only | Start jobs only while the array produces. A job already running carries on into eclipse |
 | threshold_55 | Priority-1 jobs anytime; others in sunlight, or in eclipse if charge ≥ 55 % |
 | predictive | Project the battery one orbit ahead; start a job only if the projection never drops below floor + margin |
 | predictive + refusal | Also refuse any job that would ever cross a chip temperature margin |
@@ -129,8 +132,8 @@ the two give identical results, which a test enforces. A slow GPU delays jobs an
 the battery, so hardware behavior reaches the scheduler with no special cases.
 
 **Starmind Mini** is about 1:5000 of a reported AI1: 550 km, beta 0 (the worst case), 56 W array,
-100 Wh battery, 0.07 m² radiator, 10 W bus, and the real GPU. The job mix asks for 75 % duty. The array
-closes at about 60 %, the radiator at about 71 %, so both limits are in play.
+100 Wh battery, 0.07 m² radiator, 10 W bus, and the real GPU. The job mix asks for 75 % duty. The energy
+budget closes at about 57 % and the radiator holds about 66 %, so both limits are in play.
 
 **One real flight against the simulator's prediction** (two orbits at 60x, 32 jobs, predictive + tiers,
 GPU capped at 40 W on battery; 32,841 real tokens, 0.14 J per token including idle time):
@@ -144,14 +147,27 @@ GPU capped at 40 W on battery; 32,841 real tokens, 0.14 J per token including id
 | Priority-1 jobs missed | 0 | 0 |
 | Jobs done / missed | 22 / 2 | 26 / 0 |
 
-The energy and heat predictions held. Throughput didn't: in flight the GPU delivered about 221
-tokens per second against 280 in calibration, so jobs took longer than planned. One flight is one sample.
+The battery and chip temperature tracked the prediction, but not because the power model was right in
+detail. Split by state:
 
-**Time compression has a hardware limit.** After work stops, a GPU holds a high power state for a few
-real seconds, and that doesn't speed up with the clock. At 60x idle ticks read 17.7 W, near the settled
-14.9 W. At 120x they read 22-32 W, as much as a running job. That heat overloaded the simulated radiator
-and stalled the jobs, so `results/flatsat_campaign.md` is kept as evidence of the limit and is **not**
-a valid policy comparison. The full campaign at 60x still needs to be flown on the charger.
+| | real GPU | simulator |
+|---|---|---|
+| Power while a job runs | 26.2 W | 30.3 W |
+| Power while idle | 17.7 W | 14.9 W |
+| Minutes with a job running | 147 of 191 | 119 of 191 |
+
+The GPU drew less than modeled while working and more while idle, and it worked for more minutes because
+it delivered about 221 tokens per second against 280 in calibration. Those differences nearly cancel in
+the mean (24.2 W vs. 24.5 W). At equal duty the gap would be 6-10 %. One flight is one sample.
+
+**Time compression has a limit, and its cause isn't settled.** At 60x idle ticks read 17.7 W, near the
+settled 14.9 W. At 120x they read 22-32 W, as much as a running job. That heat overloaded the simulated
+radiator and stalled the jobs, so `results/flatsat_campaign.md` is **not** a valid policy comparison.
+I first put this down to the GPU holding a high power state for a few real seconds after work stops,
+which doesn't speed up with the clock. But the 120x flights were metered with the energy counter that
+later failed, and three of the four recordings contain single ticks of 81-97 W on a GPU capped at
+40-50 W. So the counter may be part of it. 120x has to be flown again with the power-sensor meter before
+the limit can be stated, and the full campaign at 60x still needs to be flown on the charger.
 
 **Pausing is forced by the hardware too.** Cancelling a generation mid-stream can leave Ollama 0.40.13
 hanging on every later request. So the payload works in quanta of 24 tokens, about 0.1 s, and only pauses
@@ -242,7 +258,7 @@ more than protecting everything evenly. Three corruptions per dose, so treat sin
 
 ### Phase 1 results (synthetic workload, 20 seeds)
 
-**Baseline** (9 W tracking array, 0.08 jobs/min, budget margin about +0.65 Wh per orbit):
+**Baseline** (9 W tracking array, 0.08 jobs/min, budget margin about +0.57 Wh per orbit):
 
 | policy | missed jobs | priority-1 missed | value done | min charge | load-shed minutes |
 |---|---|---|---|---|---|
@@ -289,7 +305,17 @@ looks across the whole orbit.
   and any reading the hardware can't produce stops the run. Why the counter failed is unknown: same driver as before.
   A recalibration with the sensor reads about 15 % lower than the counter did, which is also unresolved (see Phase 2).
 * **All GPU numbers were measured on battery**, with the GPU capped at 40 W. Plugged in they will differ, so rerun `flatsat.calibrate`.
-* **Sim-vs-real rests on one flight**, and the full policy campaign at 60x hasn't been flown.
+* **Sim-vs-real rests on one flight**, and the full policy campaign at 60x hasn't been flown. Its energy agreement
+  comes partly from offsetting errors in working and idle power (see The FlatSat).
+* **The per-orbit energy budget is a first check, not the simulation.** It ignores the charge-rate limit and a full
+  battery, so the step loop's real margin is a little smaller than `tools.budget` prints.
+* **Older recordings carry older figures.** Until 2026-12-02 the budget summed whole one-minute steps and overstated
+  solar input by 1-2 %, and the radiator limit used a power average weighted by job count instead of runtime. The
+  recorded flights and the replay still show those values in their metadata: 56.9 Wh per orbit and a 71 % radiator
+  limit, where the corrected figures are 56.0 Wh and 66 %. The simulated runs themselves did not change.
+* **The simple policies have rough edges.** Under sunlight_only a job started in sunlight runs on into eclipse. A
+  priority-1 arrival preempts the running job before the policy is asked, so sunlight_only and threshold_55 can
+  evict a job in eclipse and then leave the processor idle.
 * **The LLM is tiny.** SmolLM2 has 135 M parameters, which is far from a Rubin GPU's workload. Real inference, not the same scale.
 * **Radiation is simulated bit flips.** No beam was involved, and latch-ups and dose damage aren't modeled. Doses aren't converted
   to days in orbit, because I couldn't find a reliable measured upset rate for commodity memory in low Earth orbit.
@@ -328,5 +354,5 @@ looks across the whole orbit.
 
 ## Phase 2 parts
 
-Raspberry Pi 4 or 5, an INA260 or INA219 breakout, a way to put it in series with the Pi's 5 V supply,
-jumper wires. Details in [`docs/HARDWARE_SETUP.md`](docs/HARDWARE_SETUP.md).
+Raspberry Pi 400 (a Pi 4 or 5 also works), an INA226 breakout (the INA219 and INA260 are supported too),
+a way to put it in series with the Pi's 5 V supply, jumper wires. Details in [`docs/HARDWARE_SETUP.md`](docs/HARDWARE_SETUP.md).

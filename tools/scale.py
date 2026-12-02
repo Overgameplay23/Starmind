@@ -27,6 +27,7 @@ RADIATOR_C = 60.0  # warm enough to be small, cool enough for a liquid loop to a
 ORBIT_C = "worst-case eclipse at 550 km"
 ECLIPSE_HOURS = 35.6 / 60.0
 PACK_WH_PER_KG = 200.0  # a realistic space battery pack
+CHARGE_EFFICIENCY = DISCHARGE_EFFICIENCY = 0.95  # the same battery losses as src/orbit_power.py
 USABLE_DOD = 0.7
 
 CRAFT = [
@@ -41,11 +42,15 @@ def needs(compute_w: float) -> dict:
     total_w = compute_w * (1 + BUS_FRACTION)
     array_w_m2 = SOLAR_CONSTANT_W_M2 * CELL_EFFICIENCY * PACKING
     eclipse_wh = total_w * ECLIPSE_HOURS
-    battery_kg = eclipse_wh / USABLE_DOD / PACK_WH_PER_KG
+    battery_kg = eclipse_wh / DISCHARGE_EFFICIENCY / USABLE_DOD / PACK_WH_PER_KG
+    # Over one orbit the array must supply the sunlit load directly, plus the eclipse
+    # load through the battery. Only the eclipse share pays the round-trip loss.
+    sunlit_h = 95.65 / 60.0 - ECLIPSE_HOURS
+    array_oversize = (sunlit_h + ECLIPSE_HOURS / (CHARGE_EFFICIENCY * DISCHARGE_EFFICIENCY)) / sunlit_h
     return {
         "total_w": total_w,
         "array_sso_m2": total_w / array_w_m2,
-        "array_beta0_m2": total_w / array_w_m2 / (1 - ECLIPSE_HOURS * 60 / 95.65) / 0.90,  # recharge through a 90 % battery
+        "array_beta0_m2": total_w / array_w_m2 * array_oversize,
         "radiator_two_sided_m2": radiator_area_m2(total_w, RADIATOR_C, sides=2),
         "battery_kg_beta0": battery_kg,
     }

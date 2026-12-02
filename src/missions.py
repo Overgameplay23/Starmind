@@ -8,7 +8,7 @@ reporting, not from SpaceX; see docs/STARMIND_MAPPING.md.
 
 The spacecraft is deliberately tight, the way the flight programs are:
   * The orbit is 550 km at beta 0, the worst case for eclipse (35.6 min of 95.7).
-  * The array closes its budget at about 60 % duty and the radiator at about 71 %.
+  * The energy budget closes at about 57 % duty and the radiator holds about 66 %.
     The jobs ask for 75 %, so both limits are in play at once. The flight programs
     report the same squeeze: Starcloud-1 reportedly could not sustain full power,
     and Suncatcher runs one TPU at a time.

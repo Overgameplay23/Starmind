@@ -14,7 +14,7 @@ and one derived number, the only one the battery actually feels:
     energy_wh = power_w * runtime_min / 60
 
 The SYNTHETIC profiles below are placeholders. Phase 2 replaces them with
-numbers you measure yourself on a Raspberry Pi with an INA260 power monitor
+numbers you measure yourself on a Raspberry Pi with an INA226 power monitor
 (see measure/). Keep both sets so you can compare.
 """
 
@@ -54,7 +54,7 @@ HEAVY_MIX: list[float] = [0.30, 0.30, 0.40]
 # GPU, on battery (GPU capped at 40 W), read from the GPU's hardware energy counter.
 # That counter later failed (see flatsat/meters.py). A 2026-11-30 recalibration with the
 # power sensor reads about 15 % lower; the gap is unresolved (README, Phase 2).
-# Five 12 s runs per class, spread under 1 %. Raw rows: measure/results_gpu.csv.
+# Five 12 s runs per class, spread about 1 %. Raw rows: measure/results_gpu.csv.
 # Power is the GPU's total draw while the job runs, so idle is already inside it.
 # Runtime, priority, deadline and value are mission choices, kept from above.
 MEASURED_PROFILES: list[JobProfile] = [
@@ -72,3 +72,12 @@ def mean_energy_per_job_wh(profiles: list[JobProfile], mix: list[float]) -> floa
 
 def mean_runtime_min(profiles: list[JobProfile], mix: list[float]) -> float:
     return sum(p.runtime_min * w for p, w in zip(profiles, mix))
+
+
+def mean_running_power_w(profiles: list[JobProfile], mix: list[float]) -> float:
+    """
+    Average power while a job is running. Weighted by runtime, not by how often
+    each class arrives: a 25 minute batch job spends far more time on the
+    processor than a 2 minute triage job, so its power counts for more.
+    """
+    return sum(p.power_w * p.runtime_min * w for p, w in zip(profiles, mix)) / mean_runtime_min(profiles, mix)

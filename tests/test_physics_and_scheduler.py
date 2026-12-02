@@ -20,6 +20,7 @@ from src.orbit_power import (
     solar_input_w,
 )
 from src.scheduler import default_policies, greedy, make_job_stream, predictive, simulate
+from src.workload_profile import JobProfile, mean_running_power_w
 
 
 # ---------- orbit geometry ------------------------------------------------
@@ -59,6 +60,29 @@ def test_fixed_panel_energy_is_cosine_integral():
     cfg = OrbitPowerConfig(panel_mode="zenith_fixed", dt_min=0.01)
     b = orbit_energy_budget(cfg)
     assert b["energy_in_wh"] == pytest.approx(9.0 * cfg.period_min / math.pi / 60, rel=0.01)
+
+
+def test_budget_does_not_depend_on_the_simulation_step():
+    # 9 W for the 56.45 sunlit minutes of a 92.56 minute orbit is 8.47 Wh. The period
+    # is not a whole number of 1 minute steps, so the budget must not sum whole steps.
+    for dt in (1.0, 0.25, 0.01):
+        cfg = OrbitPowerConfig(dt_min=dt)
+        b = orbit_energy_budget(cfg)
+        assert b["energy_in_wh"] == pytest.approx(9.0 * cfg.sunlight_min / 60, rel=1e-3)
+        assert b["bus_wh"] == pytest.approx(2.5 * cfg.period_min / 60)
+
+
+def test_no_eclipse_means_sunlight_all_the_way_round():
+    cfg = OrbitPowerConfig(beta_deg=80.0)  # above the critical beta angle
+    assert cfg.eclipse_min == 0.0
+    assert float(solar_input_w(cfg.period_min / 2, cfg)) == cfg.array_peak_w  # exactly 180 deg from noon
+
+
+def test_running_power_is_weighted_by_runtime():
+    # One 10 W job lasting 1 minute and one 30 W job lasting 9 minutes, arriving equally often:
+    # the processor spends 9 of every 10 running minutes at 30 W, so the mean is 28 W, not 20 W.
+    profiles = [JobProfile("short", 10.0, 1, 1, 10, 1.0), JobProfile("long", 30.0, 9, 1, 100, 1.0)]
+    assert mean_running_power_w(profiles, [0.5, 0.5]) == pytest.approx(28.0)
 
 
 def test_no_power_in_eclipse():

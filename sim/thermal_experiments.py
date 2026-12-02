@@ -29,7 +29,7 @@ import numpy as np
 from src.missions import starmind_mini
 from src.scheduler import greedy, make_job_stream, predictive, simulate, sunlight_only, threshold
 from src.thermal import Radiator, ThermalConfig, environment_heat_w, sustainable_duty
-from src.workload_profile import DEFAULT_MIX, MEASURED_PROFILES, mean_runtime_min
+from src.workload_profile import DEFAULT_MIX, MEASURED_PROFILES, mean_running_power_w, mean_runtime_min
 
 from .common import ECLIPSE, GRID, SURFACE, TEXT, TEXT_2, color_for, run_policies, style_axes
 
@@ -37,7 +37,7 @@ RESULTS = Path(__file__).resolve().parent.parent / "results"
 RATE = 0.11  # jobs per minute: about 76 % duty, above what the radiator can hold
 MARGIN_WH = 4.0  # the 0.5 Wh margin on a 12 Wh battery, scaled to 100 Wh
 TIERS = {1: 0.0, 2: 3.0, 3: 6.0}  # degrees below the chip limit, by priority
-ACTIVE_W = sum(p.power_w * w for p, w in zip(MEASURED_PROFILES, DEFAULT_MIX))
+ACTIVE_W = mean_running_power_w(MEASURED_PROFILES, DEFAULT_MIX)
 
 
 def heat_policies():

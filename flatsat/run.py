@@ -27,7 +27,7 @@ from src.missions import starmind_mini
 from src.orbit_power import OrbitPowerConfig
 from src.scheduler import Policy, greedy, make_job_stream, predictive, sunlight_only, threshold
 from src.thermal import ThermalConfig
-from src.workload_profile import DEFAULT_MIX, MEASURED_PROFILES, SYNTHETIC_PROFILES
+from src.workload_profile import DEFAULT_MIX, MEASURED_PROFILES, SYNTHETIC_PROFILES, mean_running_power_w
 
 from .flight import Telemetry, mission_meta, run_flight
 from .meters import make_meter
@@ -86,7 +86,7 @@ def main():
     policy = make_policy(args.policy, cfg)
     duration = args.orbits * cfg.period_min
     arrivals = make_job_stream(duration, seed=args.seed, rate_per_min=args.rate, profiles=profiles)
-    active_w = sum(p.power_w * w for p, w in zip(profiles, DEFAULT_MIX))
+    active_w = mean_running_power_w(profiles, DEFAULT_MIX)
 
     payload, meter = make_payload(args.payload, args.model), make_meter(args.meter, args.shunt)
     meta = mission_meta(cfg, policy.__name__, args.speed, duration, payload, meter, active_w, args.seed)

@@ -22,11 +22,14 @@ one minute of orbit. The watts are real and the clock is fast, so a tick's real
 power is booked as if it had been drawn for the whole simulated minute. A job
 that "takes 6 minutes" is 6 real seconds of inference.
 
-Compression has a hardware limit. After work stops, a GPU holds a high power state
-for a few real seconds, and that doesn't speed up with the clock. At 60x the idle
-ticks measured 17.7 W, near the settled 14.9 W. At 120x they measured 22-32 W, as
-much as a running job, which cooks the simulated radiator and stalls the jobs. So
-60x is the fastest honest speed on this laptop GPU; see MAX_HONEST_SPEED.
+Compression has a limit. At 60x the idle ticks measured 17.7 W, near the settled
+14.9 W. At 120x they measured 22-32 W, as much as a running job, which cooks the
+simulated radiator and stalls the jobs. One likely cause: after work stops, a GPU
+holds a high power state for a few real seconds, and that doesn't speed up with the
+clock. But the 120x flights were metered with the energy counter that later failed
+(see meters.py) and contain readings the hardware can't produce, so the cause isn't
+settled. Until 120x is flown again with the power sensor, 60x is the fastest speed
+with a valid flight; see MAX_HONEST_SPEED.
 """
 
 from __future__ import annotations
@@ -44,7 +47,7 @@ from src.thermal import sustainable_duty
 from .meters import check_power
 from .payload import Payload
 
-MAX_HONEST_SPEED = 60.0  # measured on the RTX 5070 Ti; see the module docstring
+MAX_HONEST_SPEED = 60.0  # the fastest speed with a valid flight on the RTX 5070 Ti; see the module docstring
 
 
 @dataclass
@@ -136,7 +139,7 @@ def run_flight(
     craft = Spacecraft(cfg, arrivals, policy, duration_min)
     tick_s = cfg.dt_min * 60.0 / speed
     if meter and speed > MAX_HONEST_SPEED:
-        print(f"warning: {speed:g}x is faster than the GPU's power states can follow, so idle power will read high")
+        print(f"warning: {speed:g}x is above the fastest speed with a valid flight ({MAX_HONEST_SPEED:g}x); idle power read high at 120x")
     units_per_min = payload.nominal_rate(tick_s) * tick_s / cfg.dt_min  # work one simulated minute should hold
     total_units = 0
     payload.start()

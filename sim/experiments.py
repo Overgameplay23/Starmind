@@ -53,7 +53,8 @@ def beta_sweep(seeds: int) -> str:
         energy = {}
         for mode in ("sun_tracking", "zenith_fixed"):
             # Fixed panels earn less, so give them a proportionally bigger array
-            # (same mean income at beta = 0 is 4.49 vs 8.55 Wh); keep the workload.
+            # (income at beta = 0 is 4.42 vs 8.47 Wh per orbit; this ratio gives the fixed
+            # panel 99 % of the tracking array's income); keep the workload.
             peak = 9.0 if mode == "sun_tracking" else 9.0 * 8.55 / 4.49
             cfg = cfg_with(BASE, beta_deg=beta, panel_mode=mode, array_peak_w=peak)
             energy[mode] = orbit_energy_budget(cfg)["energy_in_wh"]

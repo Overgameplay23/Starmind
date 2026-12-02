@@ -125,6 +125,8 @@ def orbit_angle_deg(t_min, cfg: OrbitPowerConfig):
 def sunlight_mask(t_min, cfg: OrbitPowerConfig):
     """True where the spacecraft can see the Sun. Eclipse is centered on 180 deg."""
     theta = orbit_angle_deg(t_min, cfg)
+    if cfg.eclipse_min <= 0.0:  # above the critical beta angle there is no shadow, not even at 180 deg
+        return np.ones(np.shape(theta), dtype=bool)
     half_eclipse_deg = cfg.eclipse_min / cfg.period_min * 180.0
     return np.abs(theta - 180.0) > half_eclipse_deg
 
@@ -228,10 +230,20 @@ def orbit_energy_budget(cfg: OrbitPowerConfig, avg_compute_w: float = 0.0) -> di
 
     If 'margin_wh' is negative, no scheduler can save you: the battery trends
     to empty. Scheduling only moves loads in time; it cannot create energy.
+
+    The orbit is integrated on a fine grid of its own, not on cfg.dt_min. The
+    period is not a whole number of simulation steps, so summing whole steps
+    would count 96 minutes of sunlight and shadow for a 95.65 minute orbit and
+    overstate the energy in by more than 1 %.
+
+    Two things this leaves out, both of which make the real margin smaller:
+    the charge-rate limit (sunlight beyond max_charge_w plus the load is dumped)
+    and anything dumped because the battery is full.
     """
-    n = int(round(cfg.period_min / cfg.dt_min))
-    t = np.arange(n) * cfg.dt_min
-    dt_h = cfg.dt_min / 60.0
+    n = 20_000
+    dt_min = cfg.period_min / n
+    t = np.arange(n) * dt_min
+    dt_h = dt_min / 60.0
     solar = solar_input_w(t, cfg)
     load = cfg.bus_load_w + cfg.payload_idle_w + avg_compute_w
     energy_in = float(solar.sum() * dt_h)

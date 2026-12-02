@@ -2,7 +2,7 @@
 
 ### policies (56 W array, 0.07 m² radiator, 0.11 jobs/min)
 
-_demand 75% duty, radiator holds 71% duty_
+_demand 75% duty, radiator holds 66% duty_
 
 | policy | jobs done | missed | priority-1 missed | value done | hardware throttle (min) | load-shed min | peak chip (C) | min SoC |
 |---|---|---|---|---|---|---|---|---|
@@ -20,12 +20,12 @@ Jobs ask for 75% duty.
 | radiator (m²) | heat-balance limit | no heat awareness (greedy and predictive match) | predictive, refuses hot jobs | predictive, priority ceilings |
 |---|---|---|---|---|
 | 0.045 | 0.0% | 0.2% | 0.1% | 0.2% |
-| 0.05 | 3.1% | 5.9% | 3.5% | 5.3% |
-| 0.055 | 20.0% | 20.7% | 11.0% | 15.4% |
-| 0.06 | 36.8% | 35.6% | 18.1% | 27.4% |
-| 0.065 | 53.7% | 50.2% | 29.6% | 39.4% |
-| 0.07 | 70.6% | 63.7% | 34.4% | 51.1% |
-| 0.08 | 100.0% | 74.7% | 66.6% | 71.1% |
+| 0.05 | 1.7% | 5.9% | 3.5% | 5.3% |
+| 0.055 | 17.7% | 20.7% | 11.0% | 15.4% |
+| 0.06 | 33.7% | 35.6% | 18.1% | 27.4% |
+| 0.065 | 49.7% | 50.2% | 29.6% | 39.4% |
+| 0.07 | 65.8% | 63.7% | 34.4% | 51.1% |
+| 0.08 | 97.8% | 74.7% | 66.6% | 71.1% |
 | 0.09 | 100.0% | 75.0% | 75.0% | 74.9% |
 | 0.11 | 100.0% | 75.0% | 75.0% | 75.0% |
 
@@ -52,9 +52,9 @@ Minutes at full power before the chip limit, sharing one radiator:
 
 | GPUs running | from 20 C | from 40 C | sustainable? |
 |---|---|---|---|
-| 1 | 64 | 34 | no |
-| 2 | 14 | 8 | no |
-| 3 | 9 | 5 | no |
-| 4 | 6 | 4 | no |
+| 1 | 54 | 28 | no |
+| 2 | 13 | 8 | no |
+| 3 | 8 | 5 | no |
+| 4 | 6 | 3 | no |
 
 Plot: `results/thermal_burst.png`

@@ -2,7 +2,7 @@
 
 ### baseline (9 W, tracking, beta 0)
 
-_in 8.55 Wh/orbit, eclipse 36.1 min, floor 30%_
+_in 8.47 Wh/orbit, eclipse 36.1 min, floor 30%_
 
 
 | policy | jobs done | missed | priority-1 missed | value done | min SoC | load-shed min | mean DoD | battery life (yr, notional) | wasted solar (Wh) |
@@ -14,7 +14,7 @@ _in 8.55 Wh/orbit, eclipse 36.1 min, floor 30%_
 
 ### shrink_array (7 W)
 
-_in 6.65 Wh/orbit, eclipse 36.1 min, floor 30%_
+_in 6.59 Wh/orbit, eclipse 36.1 min, floor 30%_
 
 
 | policy | jobs done | missed | priority-1 missed | value done | min SoC | load-shed min | mean DoD | battery life (yr, notional) | wasted solar (Wh) |
@@ -26,7 +26,7 @@ _in 6.65 Wh/orbit, eclipse 36.1 min, floor 30%_
 
 ### heavy_workload (mix 0.30/0.30/0.40)
 
-_in 8.55 Wh/orbit, eclipse 36.1 min, floor 30%_
+_in 8.47 Wh/orbit, eclipse 36.1 min, floor 30%_
 
 
 | policy | jobs done | missed | priority-1 missed | value done | min SoC | load-shed min | mean DoD | battery life (yr, notional) | wasted solar (Wh) |
@@ -38,7 +38,7 @@ _in 8.55 Wh/orbit, eclipse 36.1 min, floor 30%_
 
 ### protect_battery (floor 60 %)
 
-_in 8.55 Wh/orbit, eclipse 36.1 min, floor 60%_
+_in 8.47 Wh/orbit, eclipse 36.1 min, floor 60%_
 
 
 | policy | jobs done | missed | priority-1 missed | value done | min SoC | load-shed min | mean DoD | battery life (yr, notional) | wasted solar (Wh) |
@@ -50,7 +50,7 @@ _in 8.55 Wh/orbit, eclipse 36.1 min, floor 60%_
 
 ### fixed_panel (9 W body-mounted)
 
-_in 4.49 Wh/orbit, eclipse 36.1 min, floor 30%_
+_in 4.42 Wh/orbit, eclipse 36.1 min, floor 30%_
 
 
 | policy | jobs done | missed | priority-1 missed | value done | min SoC | load-shed min | mean DoD | battery life (yr, notional) | wasted solar (Wh) |
@@ -64,13 +64,13 @@ _in 4.49 Wh/orbit, eclipse 36.1 min, floor 30%_
 
 | beta | eclipse (min) | tracking in (Wh) | fixed in (Wh) | greedy value, tracking / fixed | sunlight_only value, tracking / fixed | threshold_55 value, tracking / fixed | predictive_m0.5 value, tracking / fixed |
 |---|---|---|---|---|---|---|---|
-| 0 | 36.1 | 8.55 | 8.54 | 97.1% / 57.3% | 80.0% / 59.4% | 99.5% / 64.6% | 99.9% / 99.0% |
-| 15 | 35.7 | 8.55 | 8.25 | 97.6% / 55.4% | 80.3% / 56.2% | 99.6% / 59.5% | 99.9% / 98.8% |
-| 30 | 34.5 | 8.85 | 7.40 | 98.8% / 48.3% | 81.4% / 48.2% | 99.9% / 49.4% | 100.0% / 97.9% |
-| 45 | 31.6 | 9.15 | 6.04 | 99.8% / 34.1% | 84.1% / 34.0% | 100.0% / 34.4% | 100.0% / 94.4% |
-| 60 | 24.4 | 10.35 | 4.27 | 100.0% / 11.4% | 90.5% / 11.3% | 100.0% / 11.4% | 100.0% / 27.6% |
-| 70 | 4.3 | 13.35 | 2.92 | 100.0% / 1.4% | 100.0% / 1.4% | 100.0% / 1.4% | 100.0% / 1.3% |
-| 75 | 0.0 | 13.95 | 2.21 | 100.0% / 1.2% | 100.0% / 1.2% | 100.0% / 1.2% | 100.0% / 0.9% |
+| 0 | 36.1 | 8.47 | 8.42 | 97.1% / 57.3% | 80.0% / 59.4% | 99.5% / 64.6% | 99.9% / 99.0% |
+| 15 | 35.7 | 8.52 | 8.13 | 97.6% / 55.4% | 80.3% / 56.2% | 99.6% / 59.5% | 99.9% / 98.8% |
+| 30 | 34.5 | 8.72 | 7.29 | 98.8% / 48.3% | 81.4% / 48.2% | 99.9% / 49.4% | 100.0% / 97.9% |
+| 45 | 31.6 | 9.15 | 5.95 | 99.8% / 34.1% | 84.1% / 34.0% | 100.0% / 34.4% | 100.0% / 94.4% |
+| 60 | 24.4 | 10.23 | 4.21 | 100.0% / 11.4% | 90.5% / 11.3% | 100.0% / 11.4% | 100.0% / 27.6% |
+| 70 | 4.3 | 13.24 | 2.88 | 100.0% / 1.4% | 100.0% / 1.4% | 100.0% / 1.4% | 100.0% / 1.3% |
+| 75 | 0.0 | 13.88 | 2.18 | 100.0% / 1.2% | 100.0% / 1.2% | 100.0% / 1.2% | 100.0% / 0.9% |
 
 Plot: `results/beta_sweep.png`
 

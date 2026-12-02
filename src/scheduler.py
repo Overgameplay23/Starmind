@@ -257,7 +257,7 @@ class SimResult:
     min_soc: float
     load_shed_min: float  # minutes compute was paused by battery protection
     brownout_min: float  # minutes the BUS could not be served (battery empty)
-    wasted_solar_wh: float  # sunlight dumped because the battery was full
+    wasted_solar_wh: float  # sunlight dumped: battery full, or more than the charge-rate limit allows
     compute_energy_wh: float
     mean_dod: float  # average per-orbit depth of discharge
     max_dod: float

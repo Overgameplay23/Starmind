@@ -29,7 +29,7 @@ import numpy as np
 from sim.common import ECLIPSE, SURFACE, TEXT_2, color_for, style_axes
 from src.orbit_power import orbit_energy_budget
 from src.scheduler import make_job_stream, simulate
-from src.workload_profile import DEFAULT_MIX
+from src.workload_profile import DEFAULT_MIX, mean_running_power_w
 
 from .flight import Telemetry, mission_meta, run_flight
 from .meters import laptop_battery_low, make_meter
@@ -49,7 +49,7 @@ def main():
     cfg, profiles = make_mission(args.mission, args.soc0, args.beta)
     duration = args.orbits * cfg.period_min
     arrivals = make_job_stream(duration, seed=args.seed, rate_per_min=args.rate, profiles=profiles)
-    active_w = sum(p.power_w * w for p, w in zip(profiles, DEFAULT_MIX))
+    active_w = mean_running_power_w(profiles, DEFAULT_MIX)
     meter = make_meter(args.meter, args.shunt)
     conditions = meter.conditions() if meter else {"device": "simulated meter"}
     print(f"{len(arrivals)} jobs over {args.orbits:g} orbits at {args.speed:g}x, {duration * 60 / args.speed:.0f} s per policy, {conditions}")
